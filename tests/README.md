@@ -14,6 +14,7 @@
 | [`test_i18n.py`](test_i18n.py) | `i18n`、`languages/` | 各语言包的键和参数一致，和代码对得上，没有多余的；同一位置上的词不会认错；每种语言都能完整走一遍；加新语言不用改代码；中英混写都认得；语言跟着项目走；新语言最少只要 `words.json`，缺的用英文；`roles.json` 写坏时说明是哪个文件 |
 | [`test_progress.py`](test_progress.py) | `progress` | 进度表按「轮到」分组，旧计划没有这一列也能用；认不出状态、读不了的计划会写明；缺年份的日期不推算；只有 `init`、`new`、`notify` 刷新，`check` 不动它；用户自己的同名文件不覆盖；`new` 加计划事项时按表头填 |
 | [`test_server.py`](test_server.py) | `server` | 用真实子进程走通 MCP 握手和工具调用，只有 `notify` 标成需要用户留意，出错时返回原因 |
+| [`test_architecture.py`](test_architecture.py) | `docs/api/architecture.html` | 架构图上的方法源码里都有，源码里的模块图上都有；只查名字，说明和箭头靠人看 |
 
 `win32.py` 没有自动测试，靠真实桌面验收；三家命令行的真实参数也靠实机验收。
 

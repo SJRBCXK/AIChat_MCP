@@ -1,6 +1,6 @@
 # AIChat_MCP 协作说明
 
-> **状态：初始骨架（2026-12-24 按新结构改写，待用户定稿）。** 由 PlotLib 的协作方式迁移而来，最初的设计讨论见 [`docs/reviews/2026-12-04/`](docs/reviews/2026-12-04/README.md)。
+> **状态：已定稿（用户 2026-12-25）。** 由 PlotLib 的协作方式迁移而来，最初的设计讨论见 [`docs/reviews/2026-12-04/`](docs/reviews/2026-12-04/README.md)。
 > 本文是所有参与者（用户、后端执行者、前端 Agent、第三方复核）开工前先读的入口：只放规矩和指向，细节留在链接的文档里。
 > 改本文先在 `docs/collab/threads.md` 提议，用户定稿。Codex 从 [`AGENTS.md`](AGENTS.md) 进来，那份只指向本文。
 

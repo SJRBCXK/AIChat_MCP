@@ -141,7 +141,7 @@ const T={
   s:['`delivery.notify` 确认帖子存在、正文写完了、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','双方是同一款软件、对方登记了会话名：工具只写好通知，由 Agent 用自带的工具发（`_can_chat`）。','对方用 cli：`cli.deliver` 写任务文件、启动后台进程，马上返回。整个项目一次只跑一个，后面的事见下图。','对方用 window 或 sidebar：`addresses.locate` 找到窗口，`vscode.deliver` 等用户停手 3 秒再开始。','`_paste` 切窗口、粘贴；这之前用户动了键鼠，就让开，等 5 秒再来。','`_check_and_send` 全选复制读回来比对，一字不差、并且打开了自动发送，才按回车。','`rounds.record` 记下新编号和次数，最后刷新进度表。cli 是先记再送，免得对方回得太快。']},
  stop:{d:'叫停后台任务和自动往来',e:['s-rounds','s-cli','cli-rounds','project-collab'],
   m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`cli.active` 看看现在有谁在跑，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台进程每 0.5 秒用 `is_stopped` 看一次，发现叫停就用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -m aichat_mcp stop`。']},
+  s:['`cli.active` 看看现在有谁在跑，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台进程每 0.5 秒用 `is_stopped` 看一次，发现叫停就用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},
 };
 const pills={init:[34,136],check:[178,116],new:[580,116],notify:[812,116],register:[958,136],stop:[1116,116]};
 const txt=(x,y,s,c='',a='')=>`<text x="${x}" y="${y}" class="${c}"${a?` text-anchor="${a}"`:''}>${esc(s)}</text>`;
@@ -155,14 +155,14 @@ const inner=(x,y,list,gap)=>list.map(([f,g],i)=>txt(x+i*gap,y,f,'m')+txt(x+i*gap
 $('map').setAttribute('viewBox',`-4 -4 1322 ${R5+124}`);
 $('map').innerHTML=`<defs>${[['ar','line',8],['ah','hot',11]].map(([i,c,z])=>`<marker id="${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${z}" markerHeight="${z}" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--${c})"/></marker>`).join('')}</defs>`+
  `<g class="box" data-k="caller"><rect x="0" y="0" width="740" height="52" rx="5"/>${txt(12,22,'Agent 的软件')}${txt(12,40,'Claude、Codex、Antigravity 启动它，走标准输入输出，不开网络端口','g')}</g>`+
- `<g class="box" data-k="term"><rect x="804" y="0" width="472" height="52" rx="5"/>${txt(816,22,'用户的终端')}${txt(816,40,'python -m aichat_mcp stop 或 progress','g')}</g>`+
+ `<g class="box" data-k="term"><rect x="804" y="0" width="472" height="52" rx="5"/>${txt(816,22,'用户的终端')}${txt(816,40,'python -P -m aichat_mcp stop 或 progress','g')}</g>`+
  [[370,'调用工具','caller'],[1040,'直接执行','term']].map(([x,l,k])=>`<g class="e" data-k="${k}"><path d="M${x} 52L${x} ${SY}" marker-end="url(#ar)"/>${txt(x,77,l,'lb','middle')}</g>`).join('')+
  Object.keys(E).map(edge).join('')+
  wide('server',0,SY,1276,SH,'server.py',txt(118,SY+23,'只管参数、回话和报错，不做业务','g')+inner(12,SY+52,[['main','入口：起服务或执行终端命令'],['create_server','注册六个工具和安全标注'],['_explain_errors','把报错讲给 Agent 听'],['_repo','检查项目路径'],['_desktop','Windows 才有桌面操作']],248))+
  Object.entries(pills).map(([k,[x,w]])=>`<g class="pill" data-p="${k}"><rect x="${x}" y="${SY+92}" width="${w}" height="38" rx="4"/>${txt(x+w/2,SY+116,k,'m','middle')}</g>`).join('')+
  Object.entries(M).map(([k,b])=>box(k,b)).join('')+
  `<g class="box data" data-k="docs"><rect x="0" y="${R5}" width="372" height="112" rx="5"/>${txt(12,R5+23,'项目的 docs/，进 Git')}${txt(12,R5+48,'collab/roles.json、collab/threads/ 往来帖','g')}${txt(12,R5+68,'各方的计划和执行记录','g')}${txt(12,R5+88,'progress.md 进度表','g')}</g>`+
- `<g class="box data" data-k="collab"><rect x="404" y="${R5}" width="872" height="112" rx="5"/>${txt(416,R5+23,'项目的 .collab/，只在本机，不进 Git')}${[['addresses.json','回信地址'],['rounds.json','编号、次数、叫停时间'],['seen-角色.json','看过哪些帖子'],['write.lock','写文件的锁'],['cli/','后台任务和输出日志']].map(([f,g],i)=>txt(416+i*170,R5+58,f,'m')+txt(416+i*170,R5+76,g,'g')).join('')}</g>`+
+ `<g class="box data" data-k="collab"><rect x="404" y="${R5}" width="872" height="112" rx="5"/>${txt(416,R5+23,'项目的 .collab/，只在本机，不进 Git')}${[['addresses.json','回信地址'],['rounds.json','编号、次数、叫停时间'],['seen-id.json','看过哪些帖子'],['write.lock','写文件的锁'],['cli/','后台任务和输出日志']].map(([f,g],i)=>txt(416+i*170,R5+58,f,'m')+txt(416+i*170,R5+76,g,'g')).join('')}</g>`+
  Object.keys(E).map(label).join('');
 const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
 const pick=t=>{
