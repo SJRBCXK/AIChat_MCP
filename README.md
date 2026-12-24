@@ -136,6 +136,7 @@ markdownlint-cli2 "**/*.md" "#docs/reviews" "#temp" "#src"
 
 ## Documentation & License
 
+- Source Architecture Diagram: [Interactive Online View](https://sjrbcxk.github.io/AIChat_MCP/) ([`docs/api/architecture.html`](docs/api/architecture.html))
 - Collaboration Protocol: [`docs/protocol.en.md`](docs/protocol.en.md) ([中文版](docs/protocol.md)) — works even without installing the tool
 - Project Rules: [`CLAUDE.md`](CLAUDE.md) · [`AGENTS.md`](AGENTS.md)
 - Documentation Map: [`docs/README.md`](docs/README.md) · Glossary: [`docs/glossary.md`](docs/glossary.md)

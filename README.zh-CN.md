@@ -136,6 +136,7 @@ markdownlint-cli2 "**/*.md" "#docs/reviews" "#temp" "#src"
 
 ## 文档导航与开源协议
 
+- 源码架构图：[在线交互浏览](https://sjrbcxk.github.io/AIChat_MCP/)（[`docs/api/architecture.html`](docs/api/architecture.html)）
 - 协作协议：[`docs/protocol.md`](docs/protocol.md)（[English](docs/protocol.en.md)，无工具也能照单参与）
 - 协作规范：[`CLAUDE.md`](CLAUDE.md)（Codex 入口：[`AGENTS.md`](AGENTS.md)）
 - 文档地图：[`docs/README.md`](docs/README.md) · 术语表：[`docs/glossary.md`](docs/glossary.md)
