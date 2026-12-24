@@ -1,0 +1,50 @@
+# 每次推送后，GitHub 在自己的 Windows、macOS、Linux 机器上各跑一遍测试。结果在仓库的 Actions 页面。
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # 在 Actions 页面可以手动重跑
+
+concurrency: # 同一分支又推了新的，就取消还没跑完的旧一轮
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # 只读代码，不能改仓库
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # 一种系统失败了，其余的照样跑完
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # 真的打包装一遍，再清空 pythonpath，让测试用装好的那份：语言包、工作流漏打包就会失败
+      - run: python -m pip install ".[test]"
+      - run: python -m pytest -q -o pythonpath=
+
+  check:
+    name: 类型和文档
+    runs-on: windows-latest # win32.py 只有按 Windows 检查才看得全
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      # 检查工具固定版本，免得它们更新后突然报错
+      - run: python -m pip install -e ".[test]" pyright==1.1.414
+      - run: pyright src tests
+      - run: pyright --pythonversion 3.12 src tests
+      - run: pyright --pythonplatform Linux src tests
+      - run: pyright --pythonplatform Darwin src tests
+      - run: npx --yes markdownlint-cli2@0.24.2 "**/*.md" "#docs/reviews" "#temp" "#src"

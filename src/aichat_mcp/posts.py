@@ -1,4 +1,4 @@
-"""读往来帖，以及 check：看别人发了哪些我没看过的帖子。"""
+"""往来帖解析与未读查询模块（``check``）：从 Markdown 原文提取结构化帖子并按角色追踪已读状态。"""
 
 import json
 import re
@@ -6,7 +6,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from aichat_mcp.project import THREADS, find_role, read_text, write_lock, write_text
+from aichat_mcp import i18n
+from aichat_mcp.project import THREADS, find_role, in_project_language, read_text, write_lock, write_text
 
 HEADING = re.compile(r"^### \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\s*·\s")
 ANCHOR = re.compile(r'^<a id="([^"]+)"></a>\s*$')
@@ -15,38 +16,43 @@ FIRST_TIME = 10
 
 @dataclass(frozen=True)
 class Post:
-    file: str
-    title: str
-    author: str
-    anchor: str
-    topic: str
-    start: int
-    end: int
-    next_step: str
-    pending: bool  # 用 new 开了帖，正文还没写
-    repeat: int  # 同一文件里第几次出现这个标题
+    """从往来帖 Markdown 中解析出的一条帖子元数据（只读投影）。"""
+
+    file: str  # 相对项目根目录的 POSIX 路径，如 docs/collab/threads/2026-12-24.md
+    title: str  # 去掉前缀 ### 与尾部 {#...} 后的标题正文
+    author: str  # 标题第三段署名，如 后端、前端、第三方
+    anchor: str  # 显式锚点（优先标题上方 <a id="...">，其次标题尾 {#...}）
+    topic: str  # 从正文 **主题** 行提取的主题号
+    start: int  # 1-based 起始行号（每次扫描实时计算）
+    end: int  # 1-based 结束行号（不含末尾空行、分隔线及下一帖锚点）
+    next_step: str  # 从 **下一步** 起截取的待办提示
+    pending: bool  # 用 new 开了帖、整行占位尚未替换为正文
+    repeat: int  # 同一文件里第几次出现这个标题（用于区分同日重名帖）
 
     @property
     def key(self) -> str:
+        """稳定的跨扫描标识：不依赖易变的行号或内容指纹，防止格式化旧帖引发误报。"""
         return f"{Path(self.file).name}|{self.title}|{self.repeat}"
 
     @property
     def where(self) -> str:
+        """供 Agent 精准定位读取的 ``文件:起止行号`` 字符串。"""
         return f"{self.file}:{self.start}-{self.end}"
 
 
 def placeholder(anchor: str) -> str:
-    return f"（待写：{anchor}）"
+    """生成与指定锚点绑定的单行待写占位，供 ``new`` 写入与 ``check`` 识别未写完草稿。"""
+    return i18n.word("post.pending", anchor=anchor)
 
 
 def thread_files(repo: Path) -> list[Path]:
-    """按日期和卷号排好的往来帖文件。"""
+    """按日期与续卷号升序枚举目标仓库中的全部往来帖文件。"""
     files = [p for p in (repo / THREADS).glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}(-\d+)?", p.stem)]
     return sorted(files, key=lambda p: [int(part) for part in p.stem.split("-")])
 
 
 def read_posts(repo: Path) -> list[Post]:
-    """按时间顺序读出全部帖子。"""
+    """按时间先后顺序解析并返回目标仓库中的全部往来帖。"""
     return [post for path in thread_files(repo) for post in _posts_in(path, path.relative_to(repo).as_posix())]
 
 
@@ -60,9 +66,10 @@ def _posts_in(path: Path, file: str) -> list[Post]:
             starts.append(number)
 
     posts, repeats = [], Counter()
+    topic_line = re.compile(i18n.label("post.topic").pattern + "`([^`]+)`", re.IGNORECASE)
     for start, limit in zip(starts, [*starts[1:], len(lines)]):
         end = limit
-        # 帖子末尾的空行、分隔线，还有属于下一帖的锚点，都不算这一帖
+        # 剥离帖子末尾的空行、分隔线以及归属下一帖的锚点标记
         while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].strip() == "---" or (limit < len(lines) and ANCHOR.match(lines[end - 1]))):
             end -= 1
         title = lines[start][4:].strip()
@@ -70,14 +77,14 @@ def _posts_in(path: Path, file: str) -> list[Post]:
         if inline:
             title = title[: inline.start()]
         repeats[title] += 1
-        parts = re.split(r"\s*·\s+", title)  # 「（D05）· 前端」这种点前没空格的也要认
+        parts = re.split(r"\s*·\s+", title)  # 兼容中点前无空格的标题写法，如「（D05）· 前端」
         body = lines[start + 1 : end]
         anchor = _anchor_above(lines, start) or (inline[1] if inline else "")
-        topic = next((m[1] for line in body if (m := re.match(r"\*\*主题\*\*\s*`([^`]+)`", line))), "")
+        topic = next((m[1] for line in body if (m := topic_line.match(line))), "")
         posts.append(Post(
             file=file, title=title, author=parts[2] if len(parts) > 2 else "", anchor=anchor, topic=topic,
             start=start + 1, end=end, next_step=_next_step(body),
-            pending=bool(anchor) and placeholder(anchor) in body, repeat=repeats[title],
+            pending=bool(anchor) and any(line in body for line in i18n.every("post.pending", anchor=anchor)), repeat=repeats[title],
         ))
     return posts
 
@@ -92,25 +99,30 @@ def _anchor_above(lines: list[str], start: int) -> str:
 
 def _next_step(body: list[str]) -> str:
     for number, line in enumerate(body):
-        if line.startswith("**下一步**"):
+        if i18n.label("post.next").match(line):
             return "\n".join(x for x in body[number:] if x.strip())
     return ""
 
 
 def drafts(repo: Path, role: str) -> list[Post]:
-    """``role`` 用 new 开了头、正文还没写的帖子。"""
+    """查询指定角色已通过 ``new`` 创建骨架、但尚未替换占位的草稿帖子。"""
     return [post for post in read_posts(repo) if post.pending and post.author.startswith(role)]
 
 
+@in_project_language
 def check(repo: Path, role: str, *, mark_read: bool = True) -> list[Post]:
-    """别人发的、``role`` 还没看过的帖子。第一次用时只给最近 10 帖，更早的算看过。"""
+    """查询其他角色发布且指定角色尚未阅读的往来帖。
+
+    首次查询且本地无已读记录时，默认返回其他角色最近 10 条帖子，更早记录视作已读；
+    传入 ``mark_read=False`` 可执行只读预览，不更新 ``.collab/seen-<role>.json``。
+    """
     find_role(repo, role)
     posts = [post for post in read_posts(repo) if not post.pending]
-    # 作者认不出来也照样列出，宁可多看不漏
+    # 无法识别署名的帖子同样保留列出，避免遗漏手工帖
     others = [post for post in posts if not post.author.startswith(role)]
     path = repo / ".collab" / f"seen-{role}.json"
     if path.exists():
-        seen = set(json.loads(path.read_text(encoding="utf-8")))
+        seen = set(json.loads(read_text(path)))
         new = [post for post in others if post.key not in seen]
     else:
         new = others[-FIRST_TIME:]

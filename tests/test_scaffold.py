@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from aichat_mcp import progress
 from aichat_mcp.scaffold import init_project
 
 
@@ -28,6 +29,12 @@ def test_each_side_has_its_own_folder(repo: Path) -> None:
 
 
 def test_links_and_anchors_resolve(repo: Path) -> None:
+    progress.refresh(repo)
+    assert count_working_links(repo) > 30
+
+
+def count_working_links(repo: Path) -> int:
+    """每个本地链接和锚点都要有效；返回查了几个。"""
     checked = 0
     for file in repo.rglob("*.md"):
         text = file.read_text(encoding="utf-8")
@@ -42,7 +49,7 @@ def test_links_and_anchors_resolve(repo: Path) -> None:
                 headings = [slug(h) for h in re.findall(r"^#+ (.+)$", body, flags=re.M)]
                 assert f'id="{anchor}"' in body or anchor in headings, (file, link)
             checked += 1
-    assert checked > 30
+    return checked
 
 
 def test_existing_files_are_never_touched(tmp_path: Path) -> None:

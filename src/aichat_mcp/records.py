@@ -1,7 +1,7 @@
-"""new：开一条帖子、执行记录或计划事项。
+"""协作文档记录生成模块（``new``）：负责往来帖、按日执行记录与计划主表事项的骨架落盘。
 
-时间、锚点、链接、续卷和索引由这里写好，正文位置留一行占位，由 Agent 用自己的编辑工具
-换成正文，用户照样能看到 diff。
+设计原则：统一由工具负责时间戳、锚点去重、跨天相对链接、3000 行自动续卷与索引更新，
+正文位置保留单行占位文本，交由 Agent 使用原生编辑工具替换，以保留完整的 IDE diff。
 """
 
 import re
@@ -9,47 +9,61 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from aichat_mcp import i18n
 from aichat_mcp.posts import Post, placeholder, read_posts
-from aichat_mcp.project import THREADS, THREADS_INDEX, Role, find_role, read_text, write_lock, write_text
+from aichat_mcp.project import THREADS, THREADS_INDEX, Role, find_role, in_project_language, read_text, write_lock, write_text
 
 MAX_LINES = 3000
+COLUMNS = (
+    "plan.id", "plan.raised", "plan.item", "plan.owner", "plan.turn", "plan.status", "plan.order", "plan.finished",
+    "plan.progress", "plan.source",
+)
 
 
 @dataclass(frozen=True)
 class Record:
-    where: str  # 文件#锚点
-    placeholder: str
-    reminders: tuple[str, ...] = ()
+    """``new`` 写入骨架后的定位返回值，指引 Agent 用原生编辑替换占位行。"""
+
+    where: str  # 相对路径#锚点
+    placeholder: str  # 待替换为正文的整行占位文本
+    reminders: tuple[str, ...] = ()  # 索引缺失或结构对不上时的温和提示
 
 
+@in_project_language
 def new_post(
     repo: Path, role: str, title: str, kind: str, *,
     topic: str = "", reply_to: str = "", anchor: str = "", now: datetime | None = None,
 ) -> Record:
-    """在当天的往来帖末尾开一帖。``reply_to`` 是上一帖的锚点，给了就沿用它的主题号。"""
+    """在当天的往来帖末尾开一帖（超 3000 行自动续卷），并同步登记主题与按日索引。
+
+    加 ``write_lock`` 后先在内存中算清帖子内容与索引更新，校验全部通过后再整份原子落盘；
+    ``reply_to`` 给上一帖锚点时自动沿用其主题号并生成跨天相对链接。
+    """
     now = now or datetime.now()
     find_role(repo, role)
     _one_line(title, kind, topic, anchor)
     if not kind:
-        raise ValueError("帖子要写类型 type，如 提议、回复、确认、通知、交付、复验、结项")
+        raise ValueError(i18n.tr("record.no_type"))
     with write_lock(repo):
         posts = read_posts(repo)
         previous = _find(posts, reply_to) if reply_to else None
         if previous and previous.topic:
             topic = previous.topic
         elif not topic:
-            raise ValueError("要给主题号 topic（简短英文，如 export），或者用 reply_to 指明接哪一帖")
+            raise ValueError(i18n.tr("record.no_topic"))
         elif not re.match(r"\d{4}-\d{2}-\d{2}-", topic) and not any(post.topic == topic for post in posts):
             topic = f"{now:%Y-%m-%d}-{topic}"
         used = {post.anchor for post in posts if post.anchor}
         if anchor in used:
-            raise ValueError(f"锚点「{anchor}」已经有了，换一个")
+            raise ValueError(i18n.tr("record.anchor_taken", anchor=anchor))
         short_topic = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", topic)
         anchor = _free_anchor(used, anchor or f"{short_topic}-{now:%H%M%S}")
 
-        path, text = _day_file(repo / THREADS, now, f"# {now:%Y-%m-%d} 往来\n\n格式见 `CLAUDE.md`。\n")
+        path, text = _day_file(repo / THREADS, now, _title("post.day_title", now) + f"\n{i18n.word('post.day_note')}\n")
         is_new_file = not path.exists()
-        subject = f"**主题** `{topic}`" + (f"，接 {_link(previous, path)}。" if previous else "，首帖。")
+        subject = f"**{i18n.word('post.topic')}** `{topic}`" + (
+            i18n.word("post.follows", link=_link(previous, path)) if previous else i18n.word("post.is_first")
+        )
         text = text.rstrip("\n") + (
             f'\n\n<a id="{anchor}"></a>\n\n### {now:%Y-%m-%d %H:%M:%S} · {title} · {role} · {kind}\n\n'
             f"{subject}\n\n{placeholder(anchor)}\n"
@@ -58,47 +72,51 @@ def new_post(
         index_rows = []
         if not any(post.topic == topic for post in posts):
             link = f"[{role} · {kind}](threads/{path.name}#{anchor})"
-            index_rows.append(("进行中的主题", f"| `{topic}` | {_cell(title)} | 讨论中 | {link} |", f"`{topic}`"))
+            row = f"| `{topic}` | {cell(title)} | {i18n.word('index.discussing')} | {link} |"
+            index_rows.append(("index.open", row, f"`{topic}`"))
         if is_new_file:
-            row = f"| {path.stem} | [`threads/{path.name}`](threads/{path.name}) | {_cell(title)} |"
-            index_rows.append(("按天的文件", row, f"(threads/{path.name})"))
+            row = f"| {path.stem} | [`threads/{path.name}`](threads/{path.name}) | {cell(title)} |"
+            index_rows.append(("index.days", row, f"(threads/{path.name})"))
         index, reminders = _with_rows(repo / THREADS_INDEX, index_rows)
         _write_all({path: text} | index)
     return Record(f"{THREADS}/{path.name}#{anchor}", placeholder(anchor), reminders)
 
 
+@in_project_language
 def new_log(repo: Path, role: str, title: str, *, anchor: str = "", now: datetime | None = None) -> Record:
-    """在自己文件夹的当天执行记录末尾开一节。"""
+    """在指定角色对应的当日执行记录文件末尾追加一节骨架，并按需登记至目录索引。"""
     now = now or datetime.now()
     side = _side(repo, role)
     _one_line(title, anchor)
     with write_lock(repo):
         folder = repo / side.log
-        path, text = _day_file(folder, now, f"# {now:%Y-%m-%d} {role}执行记录\n")
+        path, text = _day_file(folder, now, _title("log.day_title", now, role=role))
         is_new_file = not path.exists()
         anchor = _free_anchor(_anchors(text), anchor or f"log-{now:%H%M%S}")
         text = text.rstrip("\n") + (
             f'\n\n<a id="{anchor}"></a>\n\n## {now:%Y-%m-%d %H:%M:%S} · {title}\n\n{placeholder(anchor)}\n'
         )
-        row = (None, f"| {path.stem} | [{path.name}]({path.name}) | {_cell(title)} |", f"({path.name})")
+        row = (None, f"| {path.stem} | [{path.name}]({path.name}) | {cell(title)} |", f"({path.name})")
         index, reminders = _with_rows(folder / "README.md", [row] if is_new_file else [])
         _write_all({path: text} | index)
     return Record(f"{side.log}/{path.name}#{anchor}", placeholder(anchor), reminders)
 
 
+@in_project_language
 def new_plan_item(repo: Path, role: str, title: str, *, now: datetime | None = None) -> Record:
-    """在自己的计划主表末尾加一行，并在「详情」一节留好位置。"""
+    """在指定角色的计划主表末尾追加新事项（自动顺延稳定编号），并在「详情」一节预留锚点区块。"""
     now = now or datetime.now()
     side = _side(repo, role)
     _one_line(title)
     with write_lock(repo):
         path = repo / side.plan
         if not path.exists():
-            raise ValueError(f"没有 {side.plan}")
+            raise ValueError(i18n.tr("record.no_plan", file=side.plan))
         lines = read_text(path).splitlines()
-        head = next((i for i, line in enumerate(lines) if re.match(r"\|\s*编号\s*\|", line)), None)
+        table_head = re.compile(rf"\|\s*{i18n.pattern('plan.id')}\s*\|", re.IGNORECASE)
+        head = next((i for i, line in enumerate(lines) if table_head.match(line)), None)
         if head is None:
-            raise ValueError(f"{side.plan} 里没有以「编号」开头的主表")
+            raise ValueError(i18n.tr("record.no_table", file=side.plan, column=i18n.word("plan.id")))
         last = head
         while last + 1 < len(lines) and lines[last + 1].startswith("|"):
             last += 1
@@ -106,20 +124,31 @@ def new_plan_item(repo: Path, role: str, title: str, *, now: datetime | None = N
         used = [int(n) for cell in cells for n in re.findall(rf"\b{side.prefix}(\d+)", cell)]
         number = f"{side.prefix}{max(used, default=0) + 1:02d}"
         anchor = _free_anchor(_anchors("\n".join(lines)), number.lower())
-        row = f"| {number} | {now:%m-%d %H:%M} | {_cell(title)} | {role} | ⬜ 未开始 | — | — | — | [详情](#{anchor}) |"
+        todo, link = i18n.word("plan.todo"), i18n.word("plan.details_link")
+        values = {
+            "plan.id": number, "plan.raised": f"{now:%m-%d %H:%M}", "plan.item": cell(title), "plan.owner": role,
+            "plan.turn": role, "plan.status": todo, "plan.source": f"[{link}](#{anchor})",
+        }
+        row = f"| {' | '.join(values.get(key, '—') for key in column_keys(lines[head]))} |"
 
-        detail = next((i for i, line in enumerate(lines) if re.match(r"## .*详情", line)), None)
+        # 标题要整行对上，免得把「架构详情」这样的别的节当成它
+        heading = re.compile(rf"## (?:\d+\.\s*)?{i18n.pattern('plan.details')}\s*$", re.IGNORECASE)
+        detail = next((i for i, line in enumerate(lines) if heading.match(line)), None)
         if detail is None:
-            raise ValueError(f"{side.plan} 里没有「详情」一节")
+            raise ValueError(i18n.tr("record.no_details", file=side.plan, section=i18n.word("plan.details")))
         end = next((i for i in range(detail + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
         while not lines[end - 1].strip() or ANCHOR_LINE.match(lines[end - 1]) or lines[end - 1].strip() == "---":
             end -= 1
         section = ["", f'<a id="{anchor}"></a>', "", f"### {number} · {title}", "", placeholder(anchor)]
-        # 先插靠后的，前面的行号才不会变
+        # 按行号倒序插入，确保后段改动不影响前段行号索引
         for position, block in sorted([(last + 1, [row]), (end, section)], reverse=True):
             lines[position:position] = block
         write_text(path, "\n".join(lines) + "\n")
     return Record(f"{side.plan}#{anchor}", placeholder(anchor))
+
+
+def _title(key: str, now: datetime, **values: str) -> str:
+    return f"# {i18n.word(key, date=f'{now:%Y-%m-%d}', **values)}\n"
 
 
 ANCHOR_LINE = re.compile(r'^<a id="[^"]+"></a>\s*$')
@@ -128,12 +157,12 @@ ANCHOR_LINE = re.compile(r'^<a id="[^"]+"></a>\s*$')
 def _side(repo: Path, role: str) -> Role:
     side = find_role(repo, role)
     if not side.plan or not side.log:
-        raise ValueError(f"{role}没有自己的计划和执行记录，审查材料放 docs/reviews/，往来用帖子")
+        raise ValueError(i18n.tr("record.no_own_files", role=role))
     return side
 
 
 def _day_file(folder: Path, now: datetime, header: str) -> tuple[Path, str]:
-    """当天要写的文件和现有内容。超过 3000 行就换下一卷。"""
+    """解析当日目标写入文件与现有文本；当前卷超过 3000 行时自动递增续卷号（``-2``、``-3``）。"""
     volume = 1
     while True:
         path = folder / (f"{now:%Y-%m-%d}.md" if volume == 1 else f"{now:%Y-%m-%d}-{volume}.md")
@@ -148,43 +177,43 @@ def _day_file(folder: Path, now: datetime, header: str) -> tuple[Path, str]:
 def _find(posts: list[Post], reference: str) -> Post:
     file, _, anchor = reference.rpartition("#")
     if not anchor:
-        raise ValueError(f"reply_to「{reference}」里没有锚点")
+        raise ValueError(i18n.tr("record.reply_no_anchor", reference=reference))
     for post in reversed(posts):
         if post.anchor == anchor and Path(post.file).name == (Path(file).name or Path(post.file).name):
             return post
-    raise ValueError(f"找不到锚点是「{reference}」的帖子")
+    raise ValueError(i18n.tr("record.no_post", anchor=reference))
 
 
 def _link(post: Post, path: Path) -> str:
     parts = re.split(r"\s*·\s+", post.title)
     file = "" if Path(post.file).name == path.name else Path(post.file).name
     label = " · ".join(parts[2:]).replace("[", "\\[").replace("]", "\\]")
-    return f"[{label or '上一帖'}]({file}#{post.anchor})"
+    return f"[{label or i18n.word('post.previous')}]({file}#{post.anchor})"
 
 
 def _write_all(files: dict[Path, str]) -> None:
-    """全部内容都算好以后才走到这里，前面出错就一个文件都不写。"""
+    """批量原子写入内存已计算完毕的文件集合，确保前序校验失败时零写入。"""
     for path, text in files.items():
         write_text(path, text)
 
 
 def _with_rows(index: Path, rows: list[tuple[str | None, str, str]]) -> tuple[dict[Path, str], tuple[str, ...]]:
-    """算出表格末尾加了行的索引，不落盘。返回（要写的文件，提醒）。
+    """在内存中向索引表格末尾追加新行，返回 ``(待写入文件映射, 无法自动定位时的手工提醒)``。
 
-    每行是（哪一节，整行，已登记时会出现的文字）。对不上的不硬改，用提醒告诉 Agent。
+    每条规则为 ``(目标节标题在 words.json 里的键, 完整表格行, 幂等去重标记)``；结构不匹配时保守跳过并输出提醒，避免破坏手写内容。
     """
     if not rows:
         return {}, ()
     if not index.exists():
-        return {}, (f"没有索引 {index.name}，请手动登记：{'；'.join(row for _, row, _ in rows)}",)
+        return {}, (i18n.tr("record.no_index", file=index.name, rows=i18n.tr("list.rows").join(row for _, row, _ in rows)),)
     lines, reminders = read_text(index).splitlines(), []
-    for section, row, mark in rows:
-        begin, end = _section(lines, section)
+    for title, row, mark in rows:
+        begin, end = section(lines, title)
         if any(mark in line for line in lines[begin:end]):
             continue
         table = [i for i in range(begin, end) if lines[i].startswith("|")]
         if len(table) < 2:
-            reminders.append(f"{index.name} 里没找到要登记的表格，请手动加上：{row}")
+            reminders.append(i18n.tr("record.no_index_table", file=index.name, row=row))
         elif set(lines[table[-1]]) <= set("| —"):
             lines[table[-1]] = row  # 空表的占位行
         else:
@@ -192,10 +221,11 @@ def _with_rows(index: Path, rows: list[tuple[str | None, str, str]]) -> tuple[di
     return {index: "\n".join(lines) + "\n"}, tuple(reminders)
 
 
-def _section(lines: list[str], title: str | None) -> tuple[int, int]:
-    if title is None:
+def section(lines: list[str], key: str | None) -> tuple[int, int]:
+    if key is None:
         return 0, len(lines)
-    begin = next((i for i, line in enumerate(lines) if line.strip() == f"## {title}"), len(lines))
+    heading = re.compile(rf"## {i18n.pattern(key)}\s*$", re.IGNORECASE)
+    begin = next((i for i, line in enumerate(lines) if heading.match(line.strip())), len(lines))
     end = next((i for i in range(begin + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
     return begin, end
 
@@ -205,21 +235,32 @@ def _anchors(text: str) -> set[str]:
 
 
 def _free_anchor(used: set[str], anchor: str) -> str:
-    """重名时加序号：同一秒里可能开出两条。"""
+    """校验锚点合法性并在冲突时追加递增序号，防止同秒多帖撞名。"""
     if re.search(r'[\s"#<>()]', anchor):
-        raise ValueError(f"锚点「{anchor}」里不能有空格、引号、# 或括号")
+        raise ValueError(i18n.tr("record.bad_anchor", anchor=anchor))
     candidate, number = anchor, 2
     while candidate in used:
         candidate, number = f"{anchor}-{number}", number + 1
     return candidate
 
 
-def _cell(text: str) -> str:
+def cell(text: str) -> str:
     return text.replace("|", "\\|")
+
+
+def split_row(line: str) -> list[str]:
+    """拆开表格的一行，``\\|`` 不算分隔。"""
+    return [part.strip() for part in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+
+def column_keys(head: str) -> list[str]:
+    """计划主表的表头各是哪个词（``words.json`` 里的键），各种语言都认；不认识的列为空。"""
+    names = {name.casefold(): key for key in COLUMNS for name in i18n.every(key)}
+    return [names.get(name.casefold(), "") for name in split_row(head)]
 
 
 def _one_line(title: str, *others: str) -> None:
     if not title.strip():
-        raise ValueError("标题不能为空")
+        raise ValueError(i18n.tr("record.no_title"))
     if any("\n" in text or "\r" in text for text in (title, *others)):
-        raise ValueError("标题、类型、主题号和锚点都只能写一行")
+        raise ValueError(i18n.tr("record.one_line"))

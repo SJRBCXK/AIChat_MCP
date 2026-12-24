@@ -15,12 +15,17 @@
 | 主题号 | 说明 | 状态 | 首帖 |
 | --- | --- | --- | --- |
 | `2026-12-24-simplify` | 协作工具简化：五个 MCP 工具加一套协作文档模板 | 用户定保留 MCP；`init`、`new`、`check` [已交付](threads/2026-12-24.md#simplify-delivery)，`register`、`notify` [代码写完](threads/2026-12-24.md#notify-code)，待实机测试 | [后端提议](threads/2026-12-24.md#simplify-proposal) |
+| `2026-12-24-release-hardening` | 安全边界加固、MCP 插件合规与 GitHub 开源发布分工（后端逻辑 + 第三方注释／校验／发布） | 第三方复验与注释润色[已通过](threads/2026-12-24.md#hardening-verify-pass)；待本机安装完成三端真实 MCP 互发验收、定稿 `CLAUDE.md` | [第三方提议](threads/2026-12-24.md#release-hardening) |
+| `2026-12-24-system-channel-matrix` | 跨平台（macOS／Linux）与投递方法（`vscode`／`desktop`／`cli`）组合架构、存储选型与兼容性规划 | 用户 12-24 定先只做 `cli`（B05），B06／B07 已暂停；后端 `cli`（含 `agy`）8 项修复已由第三方[验收通过并同步 README](threads/2026-12-24.md#cli-review-pass)；待用户决定装进三端试用或推进 B04 | [第三方提议](threads/2026-12-24.md#system-channel-matrix) |
+| `2026-12-24-ci` | 三系统自动测试 | [第三方的 3 条建议已改好](threads/2026-12-24.md#ci-review-fix)，等用户推送后看 GitHub 上的结果 | [后端 · 交付](threads/2026-12-24.md#ci-delivery) |
 
 ## 已结束的主题
 
 | 主题号 | 说明 | 结束 | 首帖 | 末帖 |
 | --- | --- | --- | --- | --- |
 | `2026-12-04-collab-init-template` | 按 PlotLib 现行规范细化协作初始化模板（A07），本项目 `CLAUDE.md` 对齐九节 | 12-04 | [后端提议](threads/2026-12-04.md#2026-12-04--协作初始化模板--后端--提议请审前端相关条款) | [后端通知](threads/2026-12-04.md#2026-12-04--协作初始化模板--后端--通知本项目协作说明对齐九节本主题结束) |
+| `2026-12-24-i18n` | 中英双语（语言包架构、双语 README 与协议文档） | 12-24 | [后端 · 提议](threads/2026-12-24.md#i18n-design) | [第三方 · 结项](threads/2026-12-24.md#i18n-closing) |
+| `2026-12-24-progress` | 进度表 `docs/progress.md` 与工作流文件夹 | 12-24 | [后端 · 提议](threads/2026-12-24.md#progress-design) | [后端 · 结项](threads/2026-12-24.md#progress-closing) |
 
 ## 按天的文件
 

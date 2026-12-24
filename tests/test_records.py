@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from aichat_mcp import progress
 from aichat_mcp.posts import read_posts
 from aichat_mcp.records import new_log, new_plan_item, new_post
 
@@ -73,6 +74,8 @@ def test_sides_can_share_one_plan(repo: Path) -> None:
     assert new_plan_item(repo, "后端", "甲", now=NOW).where.endswith("#l02")
     assert new_plan_item(repo, "前端", "乙", now=NOW).where == "docs/kernel/kernel_plan.md#l03"
     assert new_log(repo, "前端", "乙", now=NOW).where.startswith("docs/kernel/kernel_log/2026-12-24.md#")
+    assert progress.refresh(repo) == ""
+    assert "没开始 3 件" in read(repo, progress.FILE)  # 进度表不重复算
 
 
 def test_plan_item_continues_numbering(repo: Path) -> None:
@@ -80,7 +83,7 @@ def test_plan_item_continues_numbering(repo: Path) -> None:
     text = read(repo, "docs/kernel/kernel_plan.md")
     rows = [line for line in text.splitlines() if re.match(r"\| L\d+ \|", line)]
     assert item.where.endswith("kernel_plan.md#l02")
-    assert rows[1] == "| L02 | 12-24 12:21 | 导出 \\| 写盘 | 后端 | ⬜ 未开始 | — | — | — | [详情](#l02) |"
+    assert rows[1] == "| L02 | 12-24 12:21 | 导出 \\| 写盘 | 后端 | 后端 | ⬜ 未开始 | — | — | — | [详情](#l02) |"
     # 表格连续，详情接在详情一节里
     lines = text.splitlines()
     assert lines.index(rows[1]) == lines.index(rows[0]) + 1
@@ -113,3 +116,16 @@ def test_wrong_input_is_rejected_without_writing(repo: Path) -> None:
     after = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file() and ".collab" not in p.parts}
     assert after == {p: b for p, b in before.items() if ".collab" not in p.parts}
     assert len(read_posts(repo)) == 2
+
+
+def test_roles_cannot_point_outside_the_project(repo: Path) -> None:
+    """roles.json 可能来自别人的仓库，不能让工具写到项目外面。"""
+    roles = repo / "docs/collab/roles.json"
+    original = roles.read_text(encoding="utf-8")
+    outside = repo.parent / "outside"
+    for bad in ("../outside", "docs/../../outside", outside.as_posix(), "/outside"):
+        for field, old in (("log", "docs/kernel/kernel_log"), ("plan", "docs/kernel/kernel_plan.md")):
+            roles.write_text(original.replace(f'"{field}": "{old}"', f'"{field}": "{bad}"'), encoding="utf-8")
+            with pytest.raises(ValueError, match="项目里面"):
+                new_log(repo, "后端", "试验", now=NOW)
+    assert not outside.exists()

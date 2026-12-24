@@ -1,10 +1,13 @@
 """共用夹具。"""
 
+import os
 from pathlib import Path
 
 import pytest
 
 from aichat_mcp.scaffold import init_project
+
+os.environ["AICHAT_LANG"] = "zh-CN"  # 测试结果不能跟着电脑的语言变；子进程也会继承
 
 
 @pytest.fixture

@@ -9,10 +9,10 @@
 | 路径 | 是什么 |
 | --- | --- |
 | `src/aichat_mcp/` | MCP 工具，模块分工见[后端计划](docs/backend/backend_plan.md#3-架构) |
-| `src/aichat_mcp/template/` | `init` 用的协作文档模板，来自 PlotLib 的做法 |
+| `src/aichat_mcp/languages/` | 语言包：工具提示、文档关键词和各种工作流共用的模板，一种语言一个文件夹 |
+| `src/aichat_mcp/workflows/` | 工作流：默认角色和专有的模板，一种工作流一个文件夹，现在只有[编程](src/aichat_mcp/workflows/software/README.md) |
 | `tests/` | 自动化测试，覆盖清单见 [`tests/README.md`](tests/README.md) |
 | `temp/` | 原型、旧骨架和诊断产物，不进 Git |
-| `templates/` | 旧版的协作初始化说明，已由 `init` 取代 |
 | `docs/` | 开发文档，见第 2 节 |
 
 ## 2. 文档在哪

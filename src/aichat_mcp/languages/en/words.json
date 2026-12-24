@@ -1,0 +1,127 @@
+{
+  "index.closed": [
+    "Closed topics"
+  ],
+  "index.days": [
+    "Files by day"
+  ],
+  "index.discussing": [
+    "Discussing"
+  ],
+  "index.open": [
+    "Open topics"
+  ],
+  "log.day_title": [
+    "{date} {role} work log"
+  ],
+  "notice.address": [
+    "Post: {where}"
+  ],
+  "notice.closing": [
+    "Read the post, then act on it following CLAUDE.md."
+  ],
+  "notice.closing_cli": [
+    "You are {name}, started in the background from the command line. The user is not watching. Read CLAUDE.md and this post before you start.\nWhen you are done, publish the result as a post: start it with the aichat tool new, then fill in the body. Use notify only if the other side has to act next; if there is nothing new, do not notify anyone.\nIf something needs the user's decision, write it under \"Next step\" and stop."
+  ],
+  "notice.heading": [
+    "[{sender} → {to}] {summary}"
+  ],
+  "notice.reply_to": [
+    "Reply to: {sender}"
+  ],
+  "plan.details": [
+    "Details"
+  ],
+  "plan.details_link": [
+    "details"
+  ],
+  "plan.doing": [
+    "🔨 In progress"
+  ],
+  "plan.done": [
+    "✅ Done"
+  ],
+  "plan.dropped": [
+    "✖ Dropped"
+  ],
+  "plan.finished": [
+    "Finished"
+  ],
+  "plan.id": [
+    "ID"
+  ],
+  "plan.item": [
+    "Item"
+  ],
+  "plan.order": [
+    "Order"
+  ],
+  "plan.owner": [
+    "Owner"
+  ],
+  "plan.paused": [
+    "⏸ Paused"
+  ],
+  "plan.progress": [
+    "Progress / next step"
+  ],
+  "plan.raised": [
+    "Raised"
+  ],
+  "plan.review": [
+    "👀 Awaiting acceptance"
+  ],
+  "plan.source": [
+    "Details / source"
+  ],
+  "plan.status": [
+    "Status"
+  ],
+  "plan.talking": [
+    "💬 Discussing"
+  ],
+  "plan.todo": [
+    "⬜ Not started"
+  ],
+  "plan.turn": [
+    "Waiting on"
+  ],
+  "post.content": [
+    "Content"
+  ],
+  "post.day_note": [
+    "See `CLAUDE.md` for the format."
+  ],
+  "post.day_title": [
+    "{date} threads"
+  ],
+  "post.follows": [
+    ", replying to {link}."
+  ],
+  "post.impact": [
+    "Impact and verification"
+  ],
+  "post.is_first": [
+    ", first post."
+  ],
+  "post.next": [
+    "Next step",
+    "Next steps",
+    "Next"
+  ],
+  "post.pending": [
+    "(TODO: {anchor})"
+  ],
+  "post.previous": [
+    "previous post"
+  ],
+  "post.topic": [
+    "Topic"
+  ],
+  "role.user": [
+    "User"
+  ],
+  "window.workspace": [
+    "Workspace"
+  ]
+}

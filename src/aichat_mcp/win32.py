@@ -1,7 +1,11 @@
-"""Windows 桌面：找窗口、切窗口、发按键、读写剪贴板。只用标准库 ctypes。
+"""Windows 桌面系统原语实现（基于标准库 ``ctypes``，零第三方依赖）。
 
-从 ``temp/collab_relay/relay.py`` 的原型整理而来。
+安全边界：低级键鼠钩子（``WH_KEYBOARD_LL`` / ``WH_MOUSE_LL``）仅在单次桌面预填的数秒内挂载，
+仅用于检测是否存在真人输入活动以便立即避让，绝不读取、存储或上传任何按键键值或鼠标坐标，
+退出上下文时即刻卸载。
 """
+
+from __future__ import annotations
 
 import ctypes
 import sys
@@ -11,6 +15,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from ctypes import wintypes as w
 
+from aichat_mcp import i18n
 from aichat_mcp.system import Interrupted, Window
 
 assert sys.platform == "win32"
@@ -74,6 +79,7 @@ GMEM_MOVEABLE = 0x0002
 SW_RESTORE = 9
 HWND_MESSAGE = -3
 VK = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12, "win": 0x5B, "right_win": 0x5C, "enter": 0x0D, "f1": 0x70, "right": 0x27}
+EXTENDED = {VK["right"]}  # 不标明的话，可能被当成小键盘上的键
 MODIFIERS = ("shift", "ctrl", "alt", "win", "right_win")
 MUTEX_NAME = "Local\\AIChatDelivery"
 WAIT_OBJECT_0, WAIT_ABANDONED = 0x00, 0x80
@@ -108,7 +114,7 @@ user32.SendInput.argtypes = [w.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = w.UINT
 
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
-MOUSEEVENTF_MOVE, KEYEVENTF_KEYUP = 0x0001, 0x0002
+MOUSEEVENTF_MOVE, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x0001, 0x0001, 0x0002
 
 
 class LASTINPUTINFO(ctypes.Structure):
@@ -145,12 +151,12 @@ kernel32.GetModuleHandleW.restype = w.HMODULE
 
 
 class Win32Desktop:
-    """``system.Desktop`` 的真实实现。"""
+    """``system.Desktop`` 协议的 Windows Win32 API 实现。"""
 
     # ---- 窗口 ----
 
     def windows(self) -> list[Window]:
-        """列出 VS Code 窗口，只读，不切焦点。"""
+        """只读枚举当前桌面可见的 VS Code 顶层窗口，不改变窗口焦点。"""
         found: list[Window] = []
 
         @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -189,16 +195,16 @@ class Win32Desktop:
                     user32.AttachThreadInput(me, other, False)
             time.sleep(0.2)
         if self.foreground() != hwnd:
-            raise ValueError("没能把目标窗口切到前台，没有粘贴")
+            raise ValueError(i18n.tr("win32.not_front"))
 
     def check_privilege(self, hwnd: int) -> None:
-        """普通权限的进程往管理员窗口发按键，会被系统悄悄丢掉，所以先查。"""
+        """校验当前进程与目标窗口的 UIPI 权限级别，防止低权限进程向管理员窗口发送按键被系统静默丢弃。"""
         if ctypes.WinDLL("shell32").IsUserAnAdmin():
             return
         pid = w.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if _is_elevated(pid.value) is not False:
-            raise ValueError("目标 VS Code 是管理员权限，本服务不是，按键会被系统丢掉。请用同样的权限启动")
+            raise ValueError(i18n.tr("win32.privilege"))
 
     # ---- 按键 ----
 
@@ -211,13 +217,13 @@ class Win32Desktop:
 
     @contextmanager
     def exclusive(self, timeout: float) -> Generator[InputWatcher]:
-        """命名互斥量让几个服务进程排队；期间用键鼠钩子盯着真人输入。"""
+        """通过 Windows 命名互斥量串行化跨进程桌面投递，并在持有锁期间启动低级键鼠监听。"""
         handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
         if not handle:
-            raise ValueError("创建互斥量失败，没有送")
+            raise ValueError(i18n.tr("win32.mutex"))
         try:
             if kernel32.WaitForSingleObject(handle, int(timeout * 1000)) not in (WAIT_OBJECT_0, WAIT_ABANDONED):
-                raise ValueError("另一条通知一直没送完，这条没有送")
+                raise ValueError(i18n.tr("win32.queue"))
             try:
                 with InputWatcher() as watcher:
                     yield watcher
@@ -241,21 +247,21 @@ class Win32Desktop:
             handle = user32.GetClipboardData(CF_UNICODETEXT)
             pointer = kernel32.GlobalLock(handle) if handle else None
             if not pointer:
-                raise ValueError("读剪贴板失败，没有送")
+                raise ValueError(i18n.tr("win32.read_clipboard"))
             try:
                 return ctypes.wstring_at(pointer), False
             finally:
                 kernel32.GlobalUnlock(handle)
 
     def write_clipboard(self, text: str | None) -> int:
-        """``None`` 表示清空。"""
+        """写入 Unicode 纯文本至系统剪贴板（``None`` 表示清空），返回更新后的剪贴板序列号。"""
         handle = None if text is None else _global_text(text)
         try:
             with _open_clipboard():
                 user32.EmptyClipboard()
                 if handle is not None:
                     if not user32.SetClipboardData(CF_UNICODETEXT, handle):
-                        raise ValueError("写剪贴板失败，没有送")
+                        raise ValueError(i18n.tr("win32.write_clipboard"))
                     handle = None  # 写成功后内存归系统管
         finally:
             if handle is not None:
@@ -264,9 +270,10 @@ class Win32Desktop:
 
 
 class InputWatcher:
-    """在后台线程装低级键鼠钩子，只记真人输入。
+    """基于后台消息循环线程的低级键鼠旁观监听器，用于区分真人输入与本程序注入事件。
 
-    本程序注入的事件带标记，跳过；其余（敲键、点击、挪鼠标）都算用户在操作。只旁观，不拦截。
+    通过 ``LLKHF_INJECTED`` / ``LLMHF_INJECTED`` 标志过滤本程序 ``SendInput`` 产生的事件；
+    检测到真人输入时仅更新打断状态与时间戳，不读取具体键值或坐标，亦不拦截系统事件流。
     """
 
     def __init__(self) -> None:
@@ -280,7 +287,7 @@ class InputWatcher:
     def __enter__(self) -> InputWatcher:
         self._thread.start()
         if not self._ready.wait(3) or not self._ok:
-            raise ValueError("没法监听键鼠，怕打扰用户，没有送")
+            raise ValueError(i18n.tr("win32.no_hook"))
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -291,7 +298,7 @@ class InputWatcher:
     def wait_idle(self, seconds: float, deadline: float) -> None:
         while time.monotonic() - self._last_real < seconds or _modifiers_held():
             if time.monotonic() > deadline:
-                raise ValueError("用户一直在操作，没有送。请让用户方便时转告，或稍后再通知")
+                raise ValueError(i18n.tr("win32.user_active"))
             time.sleep(0.2)
         self.interrupted = False
 
@@ -338,12 +345,14 @@ def _title(hwnd: int) -> str:
 
 
 def _key(code: int, flags: int) -> INPUT:
+    if code in EXTENDED:
+        flags |= KEYEVENTF_EXTENDEDKEY
     return INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(wVk=code, dwFlags=flags)))
 
 
 def _send(items: list[INPUT]) -> None:
     if user32.SendInput(len(items), (INPUT * len(items))(*items), ctypes.sizeof(INPUT)) != len(items):
-        raise ValueError("系统没有接受按键，没有送完")
+        raise ValueError(i18n.tr("win32.keys_refused"))
 
 
 def _idle_seconds() -> float:
@@ -357,7 +366,7 @@ def _modifiers_held() -> bool:
 
 
 def _is_elevated(pid: int) -> bool | None:
-    """进程是不是管理员权限；查不到时返回 ``None``。"""
+    """查询目标进程令牌是否具备管理员提权状态；无法访问进程令牌时返回 ``None``。"""
     process = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not process:
         return None
@@ -379,17 +388,21 @@ def _is_elevated(pid: int) -> bool | None:
 
 @contextmanager
 def _open_clipboard() -> Generator[None]:
-    """用一个看不见的窗口当剪贴板的主人：没有主人时，清空之后再写入可能失败。"""
+    """创建临时隐藏消息窗口（``HWND_MESSAGE``）作为剪贴板所有者打开系统剪贴板。
+
+    按 Win32 API 规范，调用 ``EmptyClipboard`` 后若 ``OpenClipboard`` 未绑定有效所有者窗口句柄，
+    后续 ``SetClipboardData`` 可能失败；本上下文确保句柄生命周期内安全开关并销毁临时窗口。
+    """
     owner = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None)
     if not owner:
-        raise ValueError("打不开剪贴板，没有送")
+        raise ValueError(i18n.tr("win32.open_clipboard"))
     try:
         for _ in range(20):
             if user32.OpenClipboard(owner):
                 break
             time.sleep(0.05)
         else:
-            raise ValueError("剪贴板被别的程序占用，没有送")
+            raise ValueError(i18n.tr("win32.clipboard_busy"))
         try:
             yield
         finally:
@@ -406,7 +419,7 @@ def _global_text(text: str) -> int:
     if not pointer:
         if handle:
             kernel32.GlobalFree(handle)
-        raise ValueError("写剪贴板失败，没有送")
+        raise ValueError(i18n.tr("win32.write_clipboard"))
     ctypes.memmove(pointer, data, size)
     kernel32.GlobalUnlock(handle)
     return handle

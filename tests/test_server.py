@@ -7,7 +7,9 @@ from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters, stdio_client
 
-SRC = Path(__file__).parents[1] / "src"
+import aichat_mcp
+
+SRC = Path(aichat_mcp.__file__).parents[1]  # 子进程跟测试用同一份：源码里的，或装好的
 
 
 def test_tools_over_stdio(tmp_path: Path) -> None:
@@ -17,14 +19,20 @@ def test_tools_over_stdio(tmp_path: Path) -> None:
         params = StdioServerParameters(command=sys.executable, args=["-m", "aichat_mcp"], env=env, cwd=SRC)
         async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
             await session.initialize()
-            assert {t.name for t in (await session.list_tools()).tools} == {"init", "new", "check", "register", "notify"}
+            tools = {t.name: t for t in (await session.list_tools()).tools}
+            assert set(tools) == {"init", "new", "check", "register", "notify", "stop"}
+            # 客户端靠标注决定哪些工具要用户点头：只有 notify 会动别的软件
+            notes = {name: tool.annotations for name, tool in tools.items()}
+            assert {name for name, note in notes.items() if note and note.destructive_hint} == {"notify"}
+            assert {name for name, note in notes.items() if note and note.open_world_hint} == {"notify"}
+            assert all(note and note.read_only_hint is False for note in notes.values())
 
             async def call(tool: str, /, **arguments: str) -> str:
                 result = await session.call_tool(tool, {"repo": str(tmp_path), **arguments})
                 return " ".join(getattr(item, "text", "") for item in result.content)
 
             assert "docs/backend/backend_plan.md" in await call("init", name="示例")
-            assert "（待写：" in await call("new", kind="帖子", role="后端", title="试验", type="提议", topic="try")
+            assert "（待写：" in await call("new", kind="post", role="后端", title="试验", type="提议", topic="try")
             assert "没有新帖" in await call("check", role="前端")
             assert "没写完" in await call("check", role="后端")
             # 出错时把原因说清楚，Agent 才知道怎么改

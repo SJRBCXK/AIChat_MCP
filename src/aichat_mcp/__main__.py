@@ -1,4 +1,4 @@
-"""``python -m aichat_mcp``：以 stdio 方式启动 MCP 服务。"""
+"""包级命令行入口：执行 ``python -P -m aichat_mcp`` 启动 stdio MCP 服务，或调用 ``stop``、``progress``。"""
 
 from aichat_mcp.server import main
 

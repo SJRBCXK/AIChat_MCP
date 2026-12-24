@@ -7,6 +7,8 @@
 ```text
 docs/
     README.md           本文：文档地图与 Markdown 规范
+    protocol.md         协作协议说明（中文：核心通用协议、预设与无工具指南）
+    protocol.en.md      协作协议说明（英文版，与 protocol.md 互链）
     glossary.md         术语表
     backend/            后端：backend_plan.md 计划、backend_log/ 执行记录
     frontend/           前端：frontend_plan.md 计划、frontend_log/ 执行记录
@@ -29,21 +31,24 @@ docs/
 
 | 文档 | 写给谁 | 讲什么 | 类型 | 什么时候更新 |
 | --- | --- | --- | --- | --- |
-| [`../README.md`](../README.md) | 使用者与协作者 | 项目定位、安装与快速开始 | 参考 | 公开用法变了 |
+| [`../README.md`](../README.md) | 使用者与协作者 | 英文项目首页：定位、安装、安全与隐私边界及快速开始 | 参考 | 公开用法变了 |
+| [`../README.zh-CN.md`](../README.zh-CN.md) | 中文使用者与协作者 | 简体中文版 README（与英文版顶部互链） | 参考 | 公开用法变了 |
 | [`../CLAUDE.md`](../CLAUDE.md) | 所有参与者 | 协作规矩与分工：项目地图、总约定、文件归属、往来格式、测试门禁、收尾与归档 | 现状 | 约定变了（先提议，用户定稿） |
 | [`../AGENTS.md`](../AGENTS.md) | Codex 等读 `AGENTS.md` 的工具 | 只指向 `CLAUDE.md` | 现状 | 一般不用改 |
-| [`glossary.md`](glossary.md) | 所有参与者 | 角色、建联、回信地址、预填、降级等统一术语 | 参考 | 新增或改用词 |
+| [`protocol.md`](protocol.md) | 中文参与者与接入方 | 通用 Markdown 协作协议、领域预设、手工参与指南与 `.collab/` 说明 | 参考 | 协议格式或状态约定变了 |
+| [`protocol.en.md`](protocol.en.md) | 英文参与者与接入方 | 英文版协作协议说明（与 `protocol.md` 顶部互链） | 参考 | 协议格式或状态约定变了 |
+| [`glossary.md`](glossary.md) | 所有参与者 | 角色、建联、回信地址、通知链、叫停等统一术语 | 参考 | 新增或改用词 |
 | [`backend/backend_plan.md`](backend/backend_plan.md) | 所有参与者 | 后端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`backend/backend_log/`](backend/backend_log/README.md) | 所有参与者 | 后端的按日执行记录 | 记录 | 每做完一步 |
 | [`frontend/frontend_plan.md`](frontend/frontend_plan.md) | 所有参与者 | 前端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`frontend/frontend_log/`](frontend/frontend_log/README.md) | 所有参与者 | 前端的按日执行记录 | 记录 | 每做完一步 |
 | [`plan.md`](plan.md) | 所有参与者 | 12-24 之前的共用计划，不再增加 | 记录 | — |
 | [`log/`](log/README.md) | 所有参与者 | 12-24 之前的执行记录，不再增加 | 记录 | — |
+| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
 | [`collab/threads.md`](collab/threads.md) | 前端、后端、用户 | 往来索引：进行中与已结束的主题、按日文件、发帖用法 | 现状 | 新建当天文件、开启或结束主题、状态变化时 |
 | [`collab/threads/`](collab/threads/) | 前端、后端、用户 | 前后端的讨论、通知、确认、交付，一天一个文件 `YYYY-MM-DD.md`（超 3000 行续 `-2`） | 记录 | 每次往来追加一帖，格式见 `CLAUDE.md` 第 7 节 |
 | [第三方审查归档索引](reviews/README.md) | 审阅方、用户、后端、前端 | 按发起日期查找第三方报告、复验及前后端正式回复 | 记录 | 新开一轮审查或新增材料时登记 |
 | [`../tests/README.md`](../tests/README.md) | 所有参与者 | 每个测试文件保证了什么，不用逐行读测试 | 现状 | 测试增删或改了保证的行为 |
-| [`../templates/`](../templates/multi-agent-collab-init/SKILL.md) | — | 旧版协作初始化说明，已由 `init` 取代 | 记录 | — |
 
 ## Markdown 写法
 

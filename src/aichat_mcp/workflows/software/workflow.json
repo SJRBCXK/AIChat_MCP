@@ -1,0 +1,22 @@
+{
+  "roles": {
+    "backend": {
+      "name": {"en": "Backend", "zh-CN": "后端"},
+      "agent": "Claude",
+      "folder": "backend",
+      "prefix": "B"
+    },
+    "frontend": {
+      "name": {"en": "Frontend", "zh-CN": "前端"},
+      "agent": "Codex",
+      "folder": "frontend",
+      "prefix": "F"
+    },
+    "reviewer": {
+      "name": {"en": "Reviewer", "zh-CN": "第三方"},
+      "agent": "Antigravity",
+      "folder": "",
+      "prefix": ""
+    }
+  }
+}

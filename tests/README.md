@@ -4,12 +4,15 @@
 
 | 测试文件 | 被测模块 | 保证的行为 |
 | --- | --- | --- |
-| [`test_scaffold.py`](test_scaffold.py) | `scaffold`、`template/` | 每一方有自己的文件夹；生成的链接和锚点都有效；已有文件不动；参数不对时什么都不写 |
-| [`test_records.py`](test_records.py) | `records` | 帖子的时间、主题号、跨天链接和索引；接没有锚点的老帖；超过 3000 行续卷并保持换行方式；记录进自己的文件夹；计划编号接着排；输入不对时什么都不写 |
+| [`test_scaffold.py`](test_scaffold.py) | `scaffold`、模板 | 每一方有自己的文件夹；生成的链接和锚点都有效；已有文件不动；参数不对时什么都不写 |
+| [`test_records.py`](test_records.py) | `records` | 帖子的时间、主题号、跨天链接和索引；接没有锚点的老帖；超过 3000 行续卷并保持换行方式；记录进自己的文件夹；计划编号接着排；输入不对或路径指到项目外面时什么都不写 |
 | [`test_posts.py`](test_posts.py) | `posts` | 认得手写标题的几种写法；每帖只列一次；没写完的不显示；各方已读互不影响 |
 | [`test_notify.py`](test_notify.py) | `addresses`、`delivery`、`vscode` | 找到几个窗口时让用户选；三个软件各按自己的方式聚焦；默认不回车；框里有草稿或读不回原文时不回车；每一步都可能遇到用户动了、焦点被抢或剪贴板被改，都能让开或停下，剪贴板用完还原；没写完的帖子不通知。用假桌面，不碰真实窗口 |
-| [`test_server.py`](test_server.py) | `server` | 用真实子进程走通 MCP 握手和工具调用，出错时返回原因 |
+| [`test_cli.py`](test_cli.py) | `cli`、`rounds` | 通知后马上返回；同一角色按顺序处理并接着同一会话；失败说明原因；叫停会连它启动的命令一起结束；连续自动通知到上限就停；没有桌面也能用；Antigravity 的临时设置保留用户自己的禁止规则；没有自动审核时明说。用假的命令行程序，不联网 |
+| [`test_i18n.py`](test_i18n.py) | `i18n`、`languages/` | 各语言包的键和参数一致，和代码对得上，没有多余的；同一位置上的词不会认错；每种语言都能完整走一遍；加新语言不用改代码；中英混写都认得；语言跟着项目走；新语言最少只要 `words.json`，缺的用英文；`roles.json` 写坏时说明是哪个文件 |
+| [`test_progress.py`](test_progress.py) | `progress` | 进度表按「轮到」分组，旧计划没有这一列也能用；认不出状态、读不了的计划会写明；缺年份的日期不推算；只有 `init`、`new`、`notify` 刷新，`check` 不动它；用户自己的同名文件不覆盖；`new` 加计划事项时按表头填 |
+| [`test_server.py`](test_server.py) | `server` | 用真实子进程走通 MCP 握手和工具调用，只有 `notify` 标成需要用户留意，出错时返回原因 |
 
-`win32.py`、`codex.py` 没有自动测试，靠真实桌面验收。
+`win32.py` 没有自动测试，靠真实桌面验收；三家命令行的真实参数也靠实机验收。
 
 命令：`python -m pytest -q`，`pyright src tests`。

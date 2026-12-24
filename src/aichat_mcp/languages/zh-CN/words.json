@@ -1,0 +1,125 @@
+{
+  "index.closed": [
+    "已结束的主题"
+  ],
+  "index.days": [
+    "按天的文件"
+  ],
+  "index.discussing": [
+    "讨论中"
+  ],
+  "index.open": [
+    "进行中的主题"
+  ],
+  "log.day_title": [
+    "{date} {role}执行记录"
+  ],
+  "notice.address": [
+    "帖子：{where}"
+  ],
+  "notice.closing": [
+    "请读帖后按 CLAUDE.md 处理。"
+  ],
+  "notice.closing_cli": [
+    "你是{name}，由后台命令行叫醒，用户不在旁边。先读 CLAUDE.md 和这条帖子，再动手。\n做完把结果发成帖子（用 aichat 的 new 开头，再填正文）。需要对方接着处理才用 notify；没有新的事就不要再通知。\n要用户拿主意的，写进「下一步」，然后停下。"
+  ],
+  "notice.heading": [
+    "【{sender} → {to}】{summary}"
+  ],
+  "notice.reply_to": [
+    "回信给：{sender}"
+  ],
+  "plan.details": [
+    "详情"
+  ],
+  "plan.details_link": [
+    "详情"
+  ],
+  "plan.doing": [
+    "🔨 进行中"
+  ],
+  "plan.done": [
+    "✅ 完成"
+  ],
+  "plan.dropped": [
+    "✖ 取消"
+  ],
+  "plan.finished": [
+    "完成日期"
+  ],
+  "plan.id": [
+    "编号"
+  ],
+  "plan.item": [
+    "事项"
+  ],
+  "plan.order": [
+    "排期"
+  ],
+  "plan.owner": [
+    "负责方"
+  ],
+  "plan.paused": [
+    "⏸ 暂停"
+  ],
+  "plan.progress": [
+    "进度／下一步"
+  ],
+  "plan.raised": [
+    "提出"
+  ],
+  "plan.review": [
+    "👀 待验收"
+  ],
+  "plan.source": [
+    "详情／依据"
+  ],
+  "plan.status": [
+    "状态"
+  ],
+  "plan.talking": [
+    "💬 讨论中"
+  ],
+  "plan.todo": [
+    "⬜ 未开始"
+  ],
+  "plan.turn": [
+    "轮到"
+  ],
+  "post.content": [
+    "内容"
+  ],
+  "post.day_note": [
+    "格式见 `CLAUDE.md`。"
+  ],
+  "post.day_title": [
+    "{date} 往来"
+  ],
+  "post.follows": [
+    "，接 {link}。"
+  ],
+  "post.impact": [
+    "影响与验证"
+  ],
+  "post.is_first": [
+    "，首帖。"
+  ],
+  "post.next": [
+    "下一步"
+  ],
+  "post.pending": [
+    "（待写：{anchor}）"
+  ],
+  "post.previous": [
+    "上一帖"
+  ],
+  "post.topic": [
+    "主题"
+  ],
+  "role.user": [
+    "用户"
+  ],
+  "window.workspace": [
+    "工作区"
+  ]
+}

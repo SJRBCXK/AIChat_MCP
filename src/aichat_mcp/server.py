@@ -1,6 +1,7 @@
-"""MCP 层：把五个函数暴露成工具。只管参数和回话，业务都在别的模块。"""
+"""MCP 协议适配层：通过 ``stdio`` 暴露六个协作工具，负责参数校验、安全标注与错误转换，业务逻辑均下沉至独立模块。"""
 
 import functools
+import io
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -8,26 +9,39 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 
-from aichat_mcp import addresses, delivery, records, scaffold
-from aichat_mcp.system import Desktop
+from aichat_mcp import addresses, cli, delivery, i18n, progress, records, rounds, scaffold
 from aichat_mcp.posts import check as check_posts
 from aichat_mcp.posts import drafts
-
-INSTRUCTIONS = """多个 Agent 靠项目里的 Markdown 往来帖协作。repo 一律传项目根目录的完整路径。
-开工时用 check 看别人的新帖；要发帖、写执行记录或加计划事项时用 new 开头，再填正文。
-用户说「建联」时用 register 登记这个聊天框；帖子写完、需要对方处理时用 notify 通知一次。"""
+from aichat_mcp.project import in_project_language, project_language
+from aichat_mcp.system import Desktop
 
 
 def create_server() -> MCPServer:
-    server = MCPServer("aichat", instructions=INSTRUCTIONS)
-    for tool in (init, new, check, register, notify):
-        server.tool()(_explain_errors(tool))
+    """构建 ``MCPServer`` 实例，注册六个协作工具并附加 MCP ``ToolAnnotations`` 安全标注与异常转换包装。"""
+    # 这时还不知道是哪个项目，所以工具说明用电脑的语言
+    descriptions = {
+        init: i18n.tr(
+            "tool.init", languages=i18n.join(i18n.languages()),
+            agents=i18n.join(role["agent"] for role in scaffold.default_roles().values()),
+        ),
+        new: i18n.tr("tool.new"), check: i18n.tr("tool.check"), register: i18n.tr("tool.register"),
+        notify: i18n.tr("tool.notify"), stop: i18n.tr("tool.stop"),
+    }
+    server = MCPServer("aichat", instructions=i18n.tr("tool.instructions"))
+    for tool, description in descriptions.items():
+        # 仅 notify 会与外部窗口或子进程交互，标记为破坏性／开放世界操作以提示客户端确认；其余工具仅操作项目内文档与本地状态
+        outward = tool is notify
+        notes = ToolAnnotations(
+            read_only_hint=False, destructive_hint=outward, idempotent_hint=tool is init, open_world_hint=outward
+        )
+        server.tool(description=description, annotations=notes)(_explain_errors(tool))
     return server
 
 
 def _explain_errors(tool: Callable[..., str]) -> Callable[..., str]:
-    """SDK 只把 ToolError 的内容告诉 Agent，别的异常一律显示「执行出错」，所以在这里转一下。"""
+    """将业务层 ``ValueError`` / ``OSError`` 转换为 ``ToolError``，确保 MCP 客户端向模型说清楚出错的原因。"""
 
     @functools.wraps(tool)
     def wrapped(*args: object, **kwargs: object) -> str:
@@ -40,41 +54,60 @@ def _explain_errors(tool: Callable[..., str]) -> Callable[..., str]:
 
 
 def main() -> None:
+    """命令行主入口：支持 ``stop`` 紧急叫停、``progress`` 刷新进度表，默认以 ``stdio`` 传输启动本地 MCP 服务。
+
+    ``stdio`` 模式下，进程从标准输入读取客户端发来的 JSON-RPC 2.0 请求，向标准输出写出响应帧，
+    不监听任何网络端口；SDK 日志统一输出至标准错误，避免污染协议流。
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper):  # 英文系统的管道写不了中文，换成转义，不能因此报错退出
+        sys.stdout.reconfigure(errors="backslashreplace")
+    if sys.argv[1:2] == ["stop"]:  # 用户自己在终端里也能叫停：python -m aichat_mcp stop [项目目录]
+        print(stop(str(Path(*sys.argv[2:3]).resolve())))
+        return
+    if sys.argv[1:2] == ["progress"]:  # 手改计划后想马上看到：python -m aichat_mcp progress [项目目录]
+        if problem := progress.refresh(Path(*sys.argv[2:3]).resolve()):
+            sys.exit(problem)  # 原因写到标准错误，退出码为 1
+        print(i18n.tr("progress.refreshed", file=progress.FILE))
+        return
     create_server().run(transport="stdio")
 
 
 def init(
     repo: str,
     name: str,
-    backend: str = "Claude",
-    frontend: str = "Codex",
-    reviewer: str = "Antigravity",
-    backend_folder: str = "backend",
-    frontend_folder: str = "frontend",
-    backend_prefix: str = "B",
-    frontend_prefix: str = "F",
+    backend: str = "",
+    frontend: str = "",
+    reviewer: str = "",
+    backend_folder: str = "",
+    frontend_folder: str = "",
+    backend_prefix: str = "",
+    frontend_prefix: str = "",
+    language: str = "",
 ) -> str:
-    """给项目搭好协作文档：CLAUDE.md、AGENTS.md、docs/ 和 tests/README.md。已有的文件不动。
-
-    后端和前端各有一个文件夹 docs/<folder>/，放自己的计划和执行记录；文件夹名按项目起，
-    如 kernel、gui，动手前先问用户。prefix 是计划编号的前缀，如 L、D。
-    """
+    """给项目搭好协作文档，已有的文件不动。"""
+    path = _repo(repo)
     created, kept = scaffold.init_project(
-        _repo(repo), name, backend=backend, frontend=frontend, reviewer=reviewer,
+        path, name, backend=backend, frontend=frontend, reviewer=reviewer,
         backend_folder=backend_folder, frontend_folder=frontend_folder,
-        backend_prefix=backend_prefix, frontend_prefix=frontend_prefix,
+        backend_prefix=backend_prefix, frontend_prefix=frontend_prefix, language=language,
     )
-    lines = [f"新建 {len(created)} 个文件：", *(f"- {path}" for path in created)]
-    if kept:
-        lines += [f"原来就有、没动的 {len(kept)} 个：", *(f"- {path}" for path in kept)]
-    if "CLAUDE.md" in created:
-        lines.append("接着和用户一起把「待填」的地方补上，再请用户定稿 CLAUDE.md。temp/ 需要自己加进 .gitignore。")
-    return "\n".join(lines)
+    is_new = not (path / progress.FILE).exists()
+    problem = progress.refresh(path)
+    if is_new and not problem:
+        created = sorted([*created, progress.FILE])
+    with i18n.speaking(project_language(path)):
+        lines = [i18n.tr("init.created", count=len(created)), *(f"- {file}" for file in created)]
+        if kept:
+            lines += [i18n.tr("init.kept", count=len(kept)), *(f"- {file}" for file in kept)]
+        if "CLAUDE.md" in created:
+            lines.append(i18n.tr("init.next"))
+        return "\n".join([*lines, *filter(None, [problem])])
 
 
+@in_project_language
 def new(
     repo: str,
-    kind: Literal["帖子", "执行记录", "计划事项"],
+    kind: Literal["post", "log", "plan"],
     role: str,
     title: str,
     type: str = "",
@@ -82,96 +115,102 @@ def new(
     reply_to: str = "",
     anchor: str = "",
 ) -> str:
-    """开一条帖子、执行记录或计划事项。时间、锚点、链接和索引都会写好，你只填正文。
-
-    role 是你自己：后端、前端或第三方。下面四个参数按需给：
-    - type：帖子类型，如 提议、回复、确认、通知、交付、复验、结项（帖子必填）
-    - reply_to：接哪一帖，写它的锚点；主题号会自动沿用
-    - topic：开新主题时给简短英文名，日期会自动加上
-    - anchor：想要好记的锚点时给，如 export-delivery
-    """
+    """开一条帖子、执行记录或计划事项，正文留给 Agent 填。"""
     path = _repo(repo)
-    if kind == "帖子":
+    if kind == "post":
         record = records.new_post(path, role, title, type, topic=topic, reply_to=reply_to, anchor=anchor)
-        hint = "正文依次写 **内容**、**影响与验证**、**下一步**，各成一段。填完对方才看得到。"
-    elif kind == "执行记录":
+        hint = i18n.tr(
+            "new.post_hint", content=i18n.word("post.content"), impact=i18n.word("post.impact"), next=i18n.word("post.next")
+        )
+    elif kind == "log":
         record = records.new_log(path, role, title, anchor=anchor)
-        hint = "正文写做法、验证和没动的部分。"
+        hint = i18n.tr("new.log_hint")
     else:
         record = records.new_plan_item(path, role, title)
-        hint = "正文写起因、定下的事和验收。排期由用户定，定了再填主表。"
+        hint = i18n.tr("new.plan_hint")
     return "\n".join([
-        f"已开好：{record.where}",
-        f"用编辑工具把「{record.placeholder}」这一行换成正文。{hint}",
+        i18n.tr("new.where", where=record.where),
+        i18n.tr("new.fill", placeholder=record.placeholder, hint=hint),
         *record.reminders,
+        *filter(None, [progress.refresh(path)]),
     ])
 
 
+@in_project_language
 def check(repo: str, role: str, mark_read: bool = True) -> str:
-    """看别人发了哪些你还没看过的帖子，附位置和「下一步」。role 是你自己：后端、前端或第三方。
-
-    看过的下次不再列出；只想看一眼、不标成已读时，mark_read 传 false。
-    """
+    """列出没看过的帖子、没写完的草稿和后台任务的进展。"""
     path = _repo(repo)
     posts = check_posts(path, role, mark_read=mark_read)
-    lines = [f"{len(posts)} 条新帖，正文按位置去读：" if posts else "没有新帖"]
+    lines = [i18n.tr("check.new", count=len(posts)) if posts else i18n.tr("check.none")]
     for post in posts:
-        lines += ["", f"■ {post.title}", f"位置：{post.where}" + (f"（锚点 {post.anchor}）" if post.anchor else "")]
+        anchored = i18n.tr("check.where_anchor", where=post.where, anchor=post.anchor)
+        lines += ["", f"■ {post.title}", anchored if post.anchor else i18n.tr("check.where", where=post.where)]
         if post.next_step:
             lines.append(post.next_step)
     if unfinished := drafts(path, role):
-        lines += ["", "你还有没写完的帖子，别人看不到：", *(f"- {post.where} {post.title}" for post in unfinished)]
+        lines += ["", i18n.tr("check.drafts"), *(f"- {post.where} {post.title}" for post in unfinished)]
+    if background := cli.status(path):
+        lines += ["", i18n.tr("check.background"), *(f"- {line}" for line in background)]
     return "\n".join(lines)
 
 
+@in_project_language
 def register(
     repo: str,
     name: str,
     app: Literal["claude", "codex", "antigravity"],
     window: str = "",
-    session: str = "",
-    method: Literal["", "window", "sidebar"] = "",
+    method: Literal["", "window", "sidebar", "cli"] = "",
     auto_send: bool = False,
 ) -> str:
-    """登记你自己的回信地址，别人才能把通知送进这个聊天框。只在用户说「建联」时调用。
-
-    name 是你的角色：后端、前端或第三方；同一方的第二个会话写成 后端-2。
-    找到几个窗口时会列出来，问过用户再把窗口编号传给 window，不要自己猜。
-    - session：Codex 的会话编号，在终端读环境变量 CODEX_THREAD_ID
-    - method：一般不填。Claude 是独立窗口 window，Codex 和 Antigravity 是侧栏 sidebar
-    - auto_send：粘贴后自动回车，框里有别的字时不会回车。只有用户明确要求才打开
-    """
+    """登记一方的回信地址。"""
     address = addresses.register(
-        _repo(repo), name, app, window=window, session=session, method=method, auto_send=auto_send, desktop=_desktop()
+        _repo(repo), name, app, window=window, method=method, auto_send=auto_send, desktop=_desktop()
     )
-    text = (
-        f"已登记 {address.name}：{address.app}，{address.method}，窗口「{address.title}」，"
-        f"自动发送{'开' if address.auto_send else '关'}，{address.registered_at}。请用户核对窗口对不对。"
+    if address.method == "cli":
+        review = i18n.tr("register.unreviewed") if cli.unreviewed(address.app) else i18n.tr("register.reviewed")
+        return i18n.tr(
+            "register.done_cli", name=address.name, app=address.app, time=address.registered_at, review=review
+        )
+    text = i18n.tr(
+        "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
+        switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
     )
     if address.method == "sidebar":
-        text += "通知会进侧栏当时开着的那个会话，停在首页就会变成新会话，请提醒用户让这个会话一直开着。"
+        text += i18n.tr("register.sidebar")
     return text
 
 
-def notify(repo: str, sender: str, to: str, post: str, summary: str) -> str:
-    """把一条通知送进对方的聊天框，自动带上帖子位置和你的回信地址。会短暂切换用户的窗口。
+@in_project_language
+def notify(repo: str, sender: str, to: str, post: str, summary: str, user_asked: bool = False) -> str:
+    """把一条通知送给对方。"""
+    path = _repo(repo)
+    result = delivery.notify(path, sender, to, post, summary, user_asked=user_asked, desktop=_desktop())
+    return "\n".join([result, *filter(None, [progress.refresh(path)])])
 
-    sender 是你自己登记的名字，to 是对方的名字，post 是帖子锚点，summary 用一句话说要对方做什么。
-    一帖只通知一次。没送到时把原因告诉用户，不要反复重试。
-    """
-    return delivery.notify(_repo(repo), sender, to, post, summary, desktop=_desktop())
+
+@in_project_language
+def stop(repo: str) -> str:
+    """叫停：结束后台任务，正在互相通知的那几方也不能再自动往下发。"""
+    path = _repo(repo)
+    names = cli.active(path)
+    rounds.stop(path)
+    running = i18n.tr("stop.running", names=i18n.join(names)) if names else i18n.tr("stop.none")
+    return i18n.tr("stop.done", running=running)
 
 
-def _desktop() -> Desktop:
+def _desktop() -> Desktop | None:
+    """按当前运行平台返回桌面操作实现；非 Windows 平台返回 ``None``（仅启用跨平台文档与 ``cli`` 能力）。"""
     if sys.platform != "win32":
-        raise ValueError("建联和通知目前只支持 Windows")
+        return None
     from aichat_mcp.win32 import Win32Desktop
 
     return Win32Desktop()
 
 
 def _repo(text: str) -> Path:
+    """校验并返回存在的目标仓库根目录绝对路径。"""
     path = Path(text)
     if not path.is_absolute() or not path.is_dir():
-        raise ValueError(f"repo 要写项目根目录的完整路径，而且要存在：{text}")
+        raise ValueError(i18n.tr("server.bad_repo", path=text))
     return path

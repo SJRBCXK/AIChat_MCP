@@ -1,24 +1,30 @@
-"""把一段文字送进 VS Code 里的聊天框。
+"""VS Code 桌面预填投递模块（``window`` / ``sidebar`` 模式）。
 
-护栏：等用户停手才动；粘贴前用户一动就整轮重来，粘贴后就不再重来，免得粘两次；每次按键前都核对前台窗口，
-对不上就停；粘贴后把输入框读回来核对，和原文一样才允许回车；剪贴板里是图片或文件就不动它，用完还原，
-用户新复制的内容不覆盖；默认只粘贴不回车。
+安全护栏：
+1. 空闲避让：等待用户停止键鼠操作后才执行切窗与剪贴板操作；粘贴前检测到真人输入即退让重试，
+   粘贴完成后不再重试，防止重复粘贴；
+2. 焦点与标题核验：每次按键前校验无真人打断且前台窗口为目标句柄；独立窗口模式额外核对窗口标题；
+3. 本机读回核对：粘贴后通过全选复制在本地内存逐字比对（仅归一化换行符，原文不回传模型），
+   确认框内无残留草稿且开启 ``auto_send`` 时才执行回车；
+4. 剪贴板保护：检测到图片或文件时立即放弃；借用纯文字剪贴板后仅在序列号未变时还原。
 """
 
-import re
+from __future__ import annotations
+
 import time
 from dataclasses import dataclass
 
+from aichat_mcp import i18n
 from aichat_mcp.addresses import Address
 from aichat_mcp.system import Desktop, Interrupted, UserInput, Window
 
-IDLE, IDLE_AGAIN = 3, 5  # 用户停手几秒才动；被打断后要多等一会儿
-MAX_WAIT = 45  # 总共最多等多久。太长的话，有些软件会先判定工具超时
+IDLE, IDLE_AGAIN = 3, 5  # 首次空闲等待阈值与被打断后的退让等待阈值（秒）
+MAX_WAIT = 45  # 单次投递总等待上限（秒），避免超出 MCP 客户端工具调用超时
 
 
 @dataclass(frozen=True)
 class Focus:
-    """怎么把光标送进侧栏的输入框：先从命令面板运行 ``command``，再按 ``then``。"""
+    """VS Code 侧栏聚焦策略：先经命令面板执行 ``command``，再按需发送后续组合键 ``then``。"""
 
     command: str
     then: tuple[str, ...] = ()
@@ -26,8 +32,8 @@ class Focus:
 
 SIDEBARS = {
     "codex": Focus("Codex: Open Codex Sidebar"),
-    # 它的 Ctrl+L 是开关：已聚焦时按会关掉面板。先把焦点移到状态栏，再按就一定是聚焦输入框。
-    # 前提是扩展设置 antigravity.keybindingScheme 为默认的 vscode；改成 agy 后这个键变成 Ctrl+I
+    # Antigravity 的 Ctrl+L 为切换开关（已聚焦时会关闭面板）：先将焦点移至状态栏确保离开侧栏，再按 Ctrl+L 必为聚焦输入框。
+    # 依赖扩展设置 antigravity.keybindingScheme 为默认值 vscode（切换为 agy 方案时快捷键变为 Ctrl+I）。
     "antigravity": Focus("View: Focus Status Bar", ("ctrl", "l")),
 }
 
@@ -37,13 +43,14 @@ class _LostFocus(ValueError):
 
 
 def deliver(desktop: Desktop, address: Address, window: Window, text: str) -> str:
+    """在跨进程互斥与键鼠避让护栏下，将通知文本预填至目标 VS Code 聊天框并按需读回核对后发送。"""
     deadline = time.monotonic() + MAX_WAIT
     with desktop.exclusive(MAX_WAIT) as user:
         idle = IDLE
         while True:
             user.wait_idle(idle, deadline)
             if time.monotonic() > deadline:
-                raise ValueError("一直被打断，没有送。请让用户方便时转告，或稍后再通知")
+                raise ValueError(i18n.tr("paste.interrupted"))
             # 每一轮都在用户停手后才读剪贴板：等待期间用户可能复制了新内容
             clipboard = _BorrowedClipboard(desktop)
             try:
@@ -76,58 +83,51 @@ def _paste(
 def _check_and_send(
     desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window, text: str
 ) -> str:
-    """已经粘贴了：核对输入框，能回车就回车。从这里起不抛 ``Interrupted``。"""
-    pasted = f"已粘贴到{address.name}的聊天框"
-    advice = "没有回车，请用户看一眼再发。不要重复通知"
+    """粘贴后执行本机读回核对，并在开启 ``auto_send`` 且内容严格一致时回车发送；本阶段不再向外抛出 ``Interrupted``。"""
+    pasted = i18n.tr("paste.pasted", name=address.name)
+    advice = i18n.tr("paste.advice")
     desktop.pause(0.5)  # 等对方读完剪贴板
     try:
-        found, expected = _squeeze(_read_back(desktop, user, clipboard, window)), _squeeze(text)
-        if expected not in found:
+        found = _read_back(desktop, user, clipboard, window).replace("\r\n", "\n")  # 各家只有换行写法不同
+        if text not in found:
             user.check()  # 用户刚好在操作时，读到的不算数
-            raise ValueError(
-                f"粘贴后在{address.name}的聊天框里读不到这条通知，可能没进输入框，没有回车。请用户看一眼，不要重复通知"
-            )
-        if found != expected:
-            return f"{pasted}，但框里原来就有字，{advice}"
+            raise ValueError(i18n.tr("paste.not_found", name=address.name))
+        if found != text:
+            return i18n.tr("paste.not_empty", pasted=pasted, advice=advice)
         if not address.auto_send:
-            return f"{pasted}，{advice}"
+            return i18n.tr("paste.result", pasted=pasted, advice=advice)
         _press(desktop, user, window, "enter")
-    except Interrupted, _LostFocus:
-        return f"{pasted}；用户刚好在操作，{advice}"
-    return f"已发送给{address.name}"
+    except (Interrupted, _LostFocus):
+        return i18n.tr("paste.user_busy", pasted=pasted, advice=advice)
+    return i18n.tr("paste.sent", name=address.name)
 
 
 def _read_back(desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window) -> str:
-    """全选复制，读出输入框里的字；什么都没复制到就返回空。只在本机比对，不经过模型。"""
+    """通过 ``Ctrl+A`` / ``Ctrl+C`` 读取目标输入框文本供本机内存比对（不传给模型），结束后取消选中状态。"""
     _press(desktop, user, window, "ctrl", "a")
     try:
         desktop.pause(0.1)
         clipboard.check()
         _press(desktop, user, window, "ctrl", "c")
-        for _ in range(10):  # VS Code 要绕一圈才真正复制，等剪贴板变了再取消选中
+        for _ in range(10):  # 轮询等待 VS Code Webview 完成异步剪贴板写入
             desktop.pause(0.05)
             if clipboard.changed:
                 return clipboard.take(user)
         return ""
     finally:
-        # 不能留在选中状态，否则用户一打字就把内容盖掉了
+        # 必须解除全选状态，防止用户后续敲键覆盖正文；即便期间挪动过鼠标也需执行
         if desktop.foreground() == window.hwnd:
             desktop.keys("right")
 
 
-def _squeeze(text: str) -> str:
-    """去掉空白再比：有的输入框复制出来会多空行。"""
-    return re.sub(r"[\s\u200b\ufeff]+", "", text)
-
-
 class _BorrowedClipboard:
-    """借用剪贴板，用完还原。中途用户自己复制过东西，就不再动它。"""
+    """基于序列版本号的剪贴板安全借用封装：自动备份与按需还原，不覆盖用户中途复制的新内容。"""
 
     def __init__(self, desktop: Desktop) -> None:
         self._desktop = desktop
         self._saved, is_other = desktop.read_clipboard()
         if is_other:
-            raise ValueError("剪贴板里是图片或文件（从 Excel 复制的单元格也带图片），送消息会冲掉它，所以没有送")
+            raise ValueError(i18n.tr("paste.other_clipboard"))
         self._version = desktop.clipboard_version()
         self._borrowed = False
 
@@ -145,9 +145,9 @@ class _BorrowedClipboard:
         self._borrowed = True
 
     def take(self, user: UserInput) -> str:
-        """取走我们按 Ctrl+C 复制到的字。用户刚好在操作时，可能是用户复制的，就留着不还原。"""
-        text, _ = self._desktop.read_clipboard()
-        if not user.interrupted:
+        """读取本程序触发 ``Ctrl+C`` 写入的文本；若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。"""
+        text, is_other = self._desktop.read_clipboard()
+        if not user.interrupted and not is_other:
             self._version = self._desktop.clipboard_version()
         return text or ""
 
@@ -159,7 +159,7 @@ class _BorrowedClipboard:
 def _run_command(
     desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window, command: str
 ) -> None:
-    """从命令面板运行命令，不依赖各人自己绑的快捷键。粘贴命令名是为了避开中文输入法。"""
+    """经由 VS Code 命令面板（``F1``）执行指定命令，避免依赖自定义快捷键并借剪贴板绕开中文输入法干扰。"""
     _press(desktop, user, window, "f1")
     desktop.pause(0.4)
     _press(desktop, user, window, "ctrl", "a")
@@ -171,14 +171,14 @@ def _run_command(
 
 
 def _press(desktop: Desktop, user: UserInput, window: Window, *names: str) -> None:
-    """按键前先确认用户没动、前台还是目标窗口，免得按到别的地方。"""
+    """受护栏保护的按键发送：发送前严格核验无真人输入且目标窗口仍位于前台。"""
     user.check()
     if desktop.foreground() != window.hwnd:
-        raise _LostFocus("焦点被别的窗口拿走了，没有粘贴")
+        raise _LostFocus(i18n.tr("paste.lost_focus"))
     desktop.keys(*names)
 
 
 def _confirm_title(desktop: Desktop, address: Address, window: Window) -> None:
     title = next((w.title for w in desktop.windows() if w.hwnd == window.hwnd), "")
     if address.method == "window" and title != window.title:
-        raise ValueError(f"{address.name}的窗口切到了「{title}」，没有粘贴，请重新建联")
+        raise ValueError(i18n.tr("paste.tab_changed", name=address.name, title=title))

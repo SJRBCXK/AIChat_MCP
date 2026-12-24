@@ -19,7 +19,8 @@
 | [`../CLAUDE.md`](../CLAUDE.md) | 所有参与者 | 协作规矩、分工和往来格式 | 现状 | 约定变了（先提议，用户定稿） |
 | [`../AGENTS.md`](../AGENTS.md) | Codex 等读 `AGENTS.md` 的工具 | 只指向 `CLAUDE.md` | 现状 | 一般不用改 |
 | [`glossary.md`](glossary.md) | 所有参与者 | 项目用词 | 参考 | 新增或改用词 |
-{{文档行}}
+{{document_rows}}
+| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
 | [`collab/threads.md`](collab/threads.md) | 所有参与者 | 往来索引：主题、按天的文件、发帖用法 | 现状 | 新建当天文件，开启、结束主题或状态变了 |
 | [`collab/threads/`](collab/threads/) | 所有参与者 | 讨论、通知、确认、交付，一天一个文件 | 记录 | 每次往来追加一帖 |
 | [`reviews/README.md`](reviews/README.md) | 所有参与者 | 第三方审查索引：报告、复验和正式回复 | 记录 | 新开一轮审查或新增材料 |

@@ -1,0 +1,12 @@
+{
+  // Files of posts go straight from the date heading to level-three post headings.
+  "MD001": false,
+  // Paragraphs, links and the main table of the plan wrap as needed for reading.
+  "MD013": false,
+  "MD024": { "siblings_only": true },
+  // Keep stable anchors and line breaks inside table cells.
+  "MD033": { "allowed_elements": ["a", "br"] },
+  // Posts and logs may have a bold label on a line of its own.
+  "MD036": false,
+  "MD060": { "style": "compact" }
+}
