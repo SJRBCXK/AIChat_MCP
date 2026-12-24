@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.DS_Store
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
+
+# pytest-cov 覆盖率数据
+.coverage
+htmlcov/
+
+# 协作 MCP 本地运行时状态（信箱、端点登记、锁与投递日志）
+.collab/
+
+# 本地临时原型与诊断产物
+temp/
+output/
