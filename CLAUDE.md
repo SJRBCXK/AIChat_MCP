@@ -9,6 +9,7 @@
 | 路径 | 是什么 |
 | --- | --- |
 | `src/aichat_mcp/` | MCP 工具，模块分工见[后端计划](docs/backend/backend_plan.md#3-架构) |
+| `src/aichat_mcp/agents/` | 各家 Agent 软件的设置：命令行参数、侧栏命令、输出格式、会话消息，[一家一个 JSON](src/aichat_mcp/agents/README.md) |
 | `src/aichat_mcp/languages/` | 语言包：工具提示、文档关键词和各种工作流共用的模板，一种语言一个文件夹 |
 | `src/aichat_mcp/workflows/` | 工作流：默认角色和专有的模板，一种工作流一个文件夹，现在只有[编程](src/aichat_mcp/workflows/software/README.md) |
 | `tests/` | 自动化测试，覆盖清单见 [`tests/README.md`](tests/README.md) |

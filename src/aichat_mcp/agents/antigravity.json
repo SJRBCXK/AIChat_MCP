@@ -1,0 +1,36 @@
+{
+  "methods": ["sidebar", "window", "cli"],
+  "sidebar": {"command": "View: Focus Status Bar", "then": ["ctrl", "l"]},
+  "cli": {
+    "program": "agy",
+    "places": [".local/bin/agy*", "AppData/Local/agy/bin/agy*", ".gemini/bin/agy*"],
+    "hidden_env": ["ANTIGRAVITY_*"],
+    "files": {
+      "agy/.agents/mcp_config.json": {"content": {"mcpServers": {"aichat": "{{tool}}"}}},
+      "agy/settings.json": {
+        "based_on": ".gemini/antigravity-cli/settings.json",
+        "content": {
+          "permissions": {"allow": ["mcp(aichat/*)", "read_file({{posix:repo}})", "write_file({{posix:repo}})"]},
+          "trustedWorkspaces": ["{{repo}}", "{{path:agy}}"]
+        }
+      }
+    },
+    "without_review": {
+      "windows_build_below": 26100,
+      "files": {"agy/settings.json": {"content": {"permissions": {"allow": ["command(*)"]}}}}
+    },
+    "first": [
+      "-p=", "--input-format", "stream-json", "--output-format", "stream-json", "--mode", "auto", "--no-server",
+      "--add-dir", "{{path:agy}}", "--settings", "{{path:agy/settings.json}}"
+    ],
+    "again": [
+      "-p=", "--input-format", "stream-json", "--output-format", "stream-json", "--mode", "auto", "--no-server",
+      "--add-dir", "{{path:agy}}", "--settings", "{{path:agy/settings.json}}", "--conversation", "{{session}}"
+    ],
+    "input": {"event": "user", "message": {"content": "{{text}}"}},
+    "output": [
+      {"when": {"event": "result", "result.status": "SUCCESS"}, "session": "result.conversation_id", "said": ["result.response"], "failed": false},
+      {"when": {"event": "result", "result.status": "*"}, "session": "result.conversation_id", "said": ["result.error", "result.status"], "failed": true}
+    ]
+  }
+}

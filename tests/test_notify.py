@@ -5,16 +5,25 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import pytest
 
+from aichat_mcp import delivery, rounds
 from aichat_mcp.addresses import load_addresses, register
-from aichat_mcp.delivery import notify
 from aichat_mcp.records import new_post
 from aichat_mcp.system import Interrupted, Window
 
 VS = "Visual Studio Code [管理员]"
+CODE = "k8m2x9"
+MARK = f"[aichat:{CODE}]"
+notify = partial(delivery.notify, trigger="user")
+
+
+@pytest.fixture(autouse=True)
+def fixed_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rounds, "new_code", lambda: CODE)
 
 
 class FakeDesktop:
@@ -138,17 +147,17 @@ def test_register_asks_when_several_windows_match(repo: Path, desktop: FakeDeskt
     assert (address.hwnd, address.method, address.auto_send) == (11, "window", False)
     # 独立窗口已经归后端，侧栏的一方就只剩一个可选
     assert register(repo, "前端", "codex", desktop=desktop).hwnd == 12
-    # 同一窗口的两个侧栏可以并存；同一方可以有第二个会话
+    # 同一窗口的两个侧栏可以并存
     assert register(repo, "第三方", "antigravity", desktop=desktop).hwnd == 12
-    assert set(load_addresses(repo)) == {"后端", "前端", "第三方"}
+    assert set(load_addresses(repo)) == {"backend", "frontend", "reviewer"}
 
     cases = [
         (("谁", "claude"), {}, "没有「谁」"),
-        (("后端-2", "记事本"), {}, "软件"),
-        (("后端-2", "claude"), {"window": "server.py"}, "已经登记"),
-        (("后端-2", "claude"), {"window": "没这个"}, "没找到"),
+        (("第三方", "记事本"), {}, "软件"),
+        (("第三方", "claude"), {"window": "server.py"}, "已经登记"),
+        (("第三方", "claude"), {"window": "没这个"}, "没找到"),
         (("前端", "codex"), {"method": "queue"}, "送法"),
-        (("后端-2", "claude"), {"method": "sidebar"}, "送法"),
+        (("第三方", "claude"), {"method": "sidebar"}, "送法"),
     ]
     for arguments, options, message in cases:
         with pytest.raises(ValueError, match=message):
@@ -168,10 +177,11 @@ def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post:
         desktop.box = ""
         notify(repo, "后端", name, post, "导出已交付", desktop=desktop)
         message = (
-            f"【后端 → {name}】导出已交付\n"
+            f"{MARK} 【后端 → {name}】导出已交付\n"
             "帖子：docs/collab/threads/2026-12-24.md#export-delivery\n"
             "回信给：后端\n"
-            "请读帖后按 CLAUDE.md 处理。"
+            "请读帖后按 CLAUDE.md 处理。\n"
+            f"这是工具送来的通知，不是用户说的话。接着通知别人时，trigger 填 {CODE}。{MARK}"
         )
         # 默认只粘贴，不回车；全选复制读回来核对，再取消选中；用完把剪贴板还回去
         assert desktop.actions == ["等空闲3", *steps, f"ctrl+v「{message}」", "ctrl+a", "ctrl+c", "right"]
@@ -187,13 +197,30 @@ def test_auto_send_is_a_switch(repo: Path, desktop: FakeDesktop, post: str) -> N
     assert desktop.actions[-1] == "enter" and len(desktop.sent) == 1
 
 
+def test_only_notices_nobody_had_to_send_are_counted(repo: Path, desktop: FakeDesktop, post: str) -> None:
+    """要用户按回车的不算自动通知；用户按了回车，就是介入过了。"""
+    count = lambda: rounds._load(repo)["count"]  # noqa: E731
+    register(repo, "后端", "claude", window="写工具", auto_send=True, desktop=desktop)
+    register(repo, "前端", "codex", desktop=desktop)
+    notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert count() == 1
+    notify(repo, "后端", "前端", post, "看下", desktop=desktop, trigger=CODE)
+    assert count() == 1  # 只粘贴，没有回车
+    desktop.box = ""
+    notify(repo, "前端", "后端", post, "看下", desktop=desktop, trigger=CODE)
+    assert count() == 1  # 前端能接着做，说明用户按过回车，所以从头数
+    desktop.box = "用户的草稿"
+    notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert count() == 0  # 本来会自动回车，但框里有草稿，没发出去
+
+
 def test_only_sends_when_the_box_holds_nothing_else(repo: Path, desktop: FakeDesktop, post: str) -> None:
     register(repo, "后端", "claude", window="写工具", auto_send=True, desktop=desktop)
     # 用户有没写完的草稿，哪怕只是一堆空格：不回车，草稿和通知都留着，也不留在选中状态
     for draft in ("写了一半", " " * 50, "\n\n"):
         desktop.box = draft
         assert "原来就有内容" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-        assert desktop.box.startswith(f"{draft}【前端") and not desktop.selected
+        assert desktop.box.startswith(f"{draft}{MARK} 【前端") and not desktop.selected
     # 光标不在输入框里：什么都读不到，要说没送到
     desktop.box, desktop.focused = "", False
     with pytest.raises(ValueError, match="没进输入框"):
@@ -236,7 +263,7 @@ def test_any_step_can_be_interrupted(repo: Path, desktop: FakeDesktop, post: str
         desktop.actions.clear()
 
     def pasted() -> int:
-        return sum(a.startswith("ctrl+v「【") for a in desktop.actions)
+        return sum(a.startswith(f"ctrl+v「{MARK}") for a in desktop.actions)
 
     outcomes = []
     for step in range(1, checks + 1):  # 粘贴前被打断就重来，粘贴后被打断就不回车；都只粘一次
@@ -294,7 +321,7 @@ def test_window_is_checked_before_pasting(repo: Path, desktop: FakeDesktop, post
     # 重启后句柄变了：独立窗口按原标题找回，并更新登记
     desktop.open[21] = title
     notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-    assert load_addresses(repo)["后端"].hwnd == 21
+    assert load_addresses(repo)["backend"].hwnd == 21
     # 独立窗口切成了代码文件：不能粘进去
     desktop.open[21] = f"contracts.py - {repo.name} - {VS}"
     desktop.actions.clear()

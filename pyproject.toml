@@ -42,7 +42,7 @@ test = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-aichat_mcp = ["languages/**/*", "workflows/**/*"]
+aichat_mcp = ["agents/*", "languages/**/*", "workflows/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

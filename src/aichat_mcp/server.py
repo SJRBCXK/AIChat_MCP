@@ -11,7 +11,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from aichat_mcp import addresses, cli, delivery, i18n, progress, records, rounds, scaffold
+from aichat_mcp import addresses, apps, cli, delivery, i18n, progress, records, rounds, scaffold
 from aichat_mcp.posts import check as check_posts
 from aichat_mcp.posts import drafts
 from aichat_mcp.project import in_project_language, project_language
@@ -26,7 +26,7 @@ def create_server() -> MCPServer:
             "tool.init", languages=i18n.join(i18n.languages()),
             agents=i18n.join(role["agent"] for role in scaffold.default_roles().values()),
         ),
-        new: i18n.tr("tool.new"), check: i18n.tr("tool.check"), register: i18n.tr("tool.register"),
+        new: i18n.tr("tool.new"), check: i18n.tr("tool.check"), register: _describe_register(),
         notify: i18n.tr("tool.notify"), stop: i18n.tr("tool.stop"),
     }
     server = MCPServer("aichat", instructions=i18n.tr("tool.instructions"))
@@ -38,6 +38,19 @@ def create_server() -> MCPServer:
         )
         server.tool(description=description, annotations=notes)(_explain_errors(tool))
     return server
+
+
+def _describe_register() -> str:
+    """``register`` 的说明，各家软件的差别照 ``agents/`` 里的设置写。"""
+    known = apps.names()
+    return i18n.tr(
+        "tool.register", apps=i18n.join(known), defaults=i18n.join(f"{app} {apps.setting(app, 'methods')[0]}" for app in known),
+        programs=i18n.join(apps.setting(app, "cli.program") for app in known if apps.setting(app, "cli")),
+        chats="".join(
+            "\n" + i18n.tr("register.find_chat", app=app, how=apps.wording(app, "native.find"))
+            for app in known if apps.setting(app, "native")
+        ),
+    )
 
 
 def _explain_errors(tool: Callable[..., str]) -> Callable[..., str]:
@@ -101,7 +114,7 @@ def init(
             lines += [i18n.tr("init.kept", count=len(kept)), *(f"- {file}" for file in kept)]
         if "CLAUDE.md" in created:
             lines.append(i18n.tr("init.next"))
-        return "\n".join([*lines, *filter(None, [problem])])
+        return "\n".join([*lines, *scaffold.missing_rows(path), *filter(None, [problem])])
 
 
 @in_project_language
@@ -158,34 +171,37 @@ def check(repo: str, role: str, mark_read: bool = True) -> str:
 def register(
     repo: str,
     name: str,
-    app: Literal["claude", "codex", "antigravity"],
+    app: str,
     window: str = "",
     method: Literal["", "window", "sidebar", "cli"] = "",
     auto_send: bool = False,
+    chat_name: str = "",
 ) -> str:
     """登记一方的回信地址。"""
     address = addresses.register(
-        _repo(repo), name, app, window=window, method=method, auto_send=auto_send, desktop=_desktop()
+        _repo(repo), name, app, window=window, method=method, auto_send=auto_send, chat_name=chat_name, desktop=_desktop()
     )
+    chat = i18n.tr("register.native", chat=address.chat_name, app=address.app) if address.chat_name else ""
     if address.method == "cli":
         review = i18n.tr("register.unreviewed") if cli.unreviewed(address.app) else i18n.tr("register.reviewed")
-        return i18n.tr(
+        text = i18n.tr(
             "register.done_cli", name=address.name, app=address.app, time=address.registered_at, review=review
         )
-    text = i18n.tr(
-        "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
-        switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
-    )
+    else:
+        text = i18n.tr(
+            "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
+            switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
+        )
     if address.method == "sidebar":
         text += i18n.tr("register.sidebar")
-    return text
+    return text + chat
 
 
 @in_project_language
-def notify(repo: str, sender: str, to: str, post: str, summary: str, user_asked: bool = False) -> str:
+def notify(repo: str, sender: str, to: str, post: str, summary: str, trigger: str) -> str:
     """把一条通知送给对方。"""
     path = _repo(repo)
-    result = delivery.notify(path, sender, to, post, summary, user_asked=user_asked, desktop=_desktop())
+    result = delivery.notify(path, sender, to, post, summary, trigger=trigger, desktop=_desktop())
     return "\n".join([result, *filter(None, [progress.refresh(path)])])
 
 

@@ -40,7 +40,7 @@ def new_post(
     ``reply_to`` 给上一帖锚点时自动沿用其主题号并生成跨天相对链接。
     """
     now = now or datetime.now()
-    find_role(repo, role)
+    role = find_role(repo, role).name
     _one_line(title, kind, topic, anchor)
     if not kind:
         raise ValueError(i18n.tr("record.no_type"))
@@ -90,7 +90,7 @@ def new_log(repo: Path, role: str, title: str, *, anchor: str = "", now: datetim
     _one_line(title, anchor)
     with write_lock(repo):
         folder = repo / side.log
-        path, text = _day_file(folder, now, _title("log.day_title", now, role=role))
+        path, text = _day_file(folder, now, _title("log.day_title", now, role=side.name))
         is_new_file = not path.exists()
         anchor = _free_anchor(_anchors(text), anchor or f"log-{now:%H%M%S}")
         text = text.rstrip("\n") + (
@@ -126,8 +126,8 @@ def new_plan_item(repo: Path, role: str, title: str, *, now: datetime | None = N
         anchor = _free_anchor(_anchors("\n".join(lines)), number.lower())
         todo, link = i18n.word("plan.todo"), i18n.word("plan.details_link")
         values = {
-            "plan.id": number, "plan.raised": f"{now:%m-%d %H:%M}", "plan.item": cell(title), "plan.owner": role,
-            "plan.turn": role, "plan.status": todo, "plan.source": f"[{link}](#{anchor})",
+            "plan.id": number, "plan.raised": f"{now:%m-%d %H:%M}", "plan.item": cell(title), "plan.owner": side.name,
+            "plan.turn": side.name, "plan.status": todo, "plan.source": f"[{link}](#{anchor})",
         }
         row = f"| {' | '.join(values.get(key, '—') for key in column_keys(lines[head]))} |"
 
@@ -157,7 +157,7 @@ ANCHOR_LINE = re.compile(r'^<a id="[^"]+"></a>\s*$')
 def _side(repo: Path, role: str) -> Role:
     side = find_role(repo, role)
     if not side.plan or not side.log:
-        raise ValueError(i18n.tr("record.no_own_files", role=role))
+        raise ValueError(i18n.tr("record.no_own_files", role=side.name))
     return side
 
 

@@ -65,5 +65,5 @@ def test_check_lists_each_post_once(repo: Path) -> None:
     # 本机状态不进 Git
     assert (repo / ".collab/.gitignore").read_text(encoding="utf-8").strip() == "*"
 
-    with pytest.raises(ValueError, match="没有「backend」"):
-        check(repo, "backend")
+    with pytest.raises(ValueError, match="没有「运维」"):
+        check(repo, "运维")

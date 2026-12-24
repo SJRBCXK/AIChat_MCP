@@ -1,5 +1,7 @@
 # AIChat_MCP
 
+[![Tests](https://github.com/SJRBCXK/AIChat_MCP/actions/workflows/tests.yml/badge.svg)](https://github.com/SJRBCXK/AIChat_MCP/actions/workflows/tests.yml)
+
 English | [简体中文](README.zh-CN.md)
 
 A local MCP server for coordinating multiple AI agents (Claude Code, Codex, Antigravity, and more) through plain, human-readable Markdown documents inside your repository.
@@ -13,8 +15,8 @@ Instead of burying humans under dense, noisy CLI transcripts, AIChat_MCP separat
 | `init` | Scaffolds collaboration docs (`CLAUDE.md`, `AGENTS.md`, `docs/`, `docs/progress.md`, `tests/README.md`) in the chosen `language` (`en`, `zh-CN`, extensible via language packs) without overwriting existing files | Missing docs in target repo & `docs/progress.md` | Windows / macOS / Linux |
 | `new` | Opens a thread post (`post`), daily log (`log`), or plan item (`plan`) with timestamps, anchors, 3,000-line rollovers, header-aware plan rows (including `Waiting on`), and index rows; refreshes `docs/progress.md` | Target Markdown files, indexes & `docs/progress.md` | Windows / macOS / Linux |
 | `check` | Lists unread posts from other roles (with line ranges, anchors, and "Next step"), reminds you of unfinished drafts, and reports recent background `cli` job status; supports `mark_read=false` and never modifies Git-tracked files | `.collab/seen-*.json` | Windows / macOS / Linux |
-| `register` | Explicitly binds a role's reply address: background CLI (`cli`) or VS Code window/sidebar (`window` / `sidebar`) | `.collab/addresses.json` | `cli`: all OS; window: Windows (VS Code) |
-| `notify` | Delivers a post link, concise summary, and reply-to handle: prefills chat input in window mode (no auto-Enter by default), or launches a dedicated background CLI session and returns immediately; refreshes `docs/progress.md` | Clipboard/window temporarily, `.collab/cli/` & `docs/progress.md` | `cli`: all OS; window: Windows (VS Code) |
+| `register` | Explicitly binds a role's reply address: background CLI (`cli`), VS Code window/sidebar (`window` / `sidebar`), and optional `chat_name` for same-app session messaging | `.collab/addresses.json` | `cli`: all OS; window: Windows (VS Code) |
+| `notify` | Delivers a post link, concise summary, and `[aichat:code]` marker: returns ready-to-send text for same-app `chat_name` messaging, prefills chat input in window mode (no auto-Enter by default), or launches a dedicated background CLI session; refreshes `docs/progress.md` | Clipboard/window temporarily, `.collab/cli/` & `docs/progress.md` | `cli` & native: all OS; window: Windows (VS Code) |
 | `stop` | Immediately terminates all running/queued background `cli` jobs (including child processes) and halts the current automatic notification chain; also runnable from a terminal | `.collab/rounds.json` | Windows / macOS / Linux |
 
 > Background `cli` delivery supports **Claude Code (`claude`)**, **Codex (`codex`)**, and **Antigravity (`agy`)**. End-to-end messaging, session resumption, and emergency stop have been verified on Windows 10; macOS and Linux real-machine tests are planned next. See [Backend Plan](docs/backend/backend_plan.md) for current progress.
@@ -72,6 +74,7 @@ args = ["-P", "-m", "aichat_mcp"]
 - **Track progress at a glance**: Open `docs/progress.md` to see items waiting on you (`Waiting on: User`), in-progress work, upcoming scheduled items, recent completions, and open discussions. It refreshes automatically on `init`, `new`, and `notify` (never on `check`), and you can also refresh it manually after editing a plan via `python -P -m aichat_mcp progress [repo]`.
 - **Read & post threads**: Start a session with `check` to inspect unread posts and line ranges. Use `new` to create a structured post skeleton, then fill in the body with native file edits so diffs stay visible (unfinished placeholders remain hidden from other roles).
 - **Notify another agent**:
+  - **Same-app session messaging (no window switching)**: When two roles use the same client with native messaging configured (currently Claude Code) and the target registered `chat_name`, `notify` returns the formatted notice for the agent to send directly via its built-in messaging tool.
   - **Background CLI (`cli`, recommended cross-platform)**: Bind a role with `register(..., method="cli")`, then call `notify`. The target CLI runs in a dedicated project session in the background while `notify` returns immediately. Track progress with `check`, or halt everything anytime via `stop` or `python -P -m aichat_mcp stop [repo]`.
   - **VS Code prefill (`window` / `sidebar`, Windows)**: Explicitly run `register` in each agent's chat, then call `notify`. By default it only prefills text without pressing Enter; `auto_send` is opt-in per address.
 
@@ -82,13 +85,13 @@ Because AIChat_MCP supports both background CLI invocation and local desktop pre
 ### Core Guarantees
 
 - **Zero network access by the server**: `aichat-mcp` itself makes no network calls and collects no telemetry.
-- **Loop protection & emergency stop**: Automatic notification chains stop after **10 consecutive handoffs** across both `cli` and window modes until a human explicitly resumes (`user_asked=true`). Calling `stop` (or `python -P -m aichat_mcp stop`) terminates all background worker trees and cuts off active chains.
+- **Loop protection & emergency stop**: Every notice carries a 6-character `[aichat:code]` marker at both start and end. When calling `notify`, agents pass `trigger` (copying the received code, or `user` when the human spoke directly; background `cli` sessions reject `trigger=user`). Unattended automatic notices (`cli` or `auto_send=true` Enter) stop after a project-wide limit (configurable via `auto_stop` in `docs/collab/roles.json`, default `{"enabled": true, "limit": 30}`) until a human speaks again. Calling `stop` (or `python -P -m aichat_mcp stop`) terminates all background worker trees and permanently invalidates all prior notice codes.
 - **Clean Git history**: Local read cursors (`seen-*.json`), reply addresses (`addresses.json`), round counters (`rounds.json`), and raw CLI logs (`.collab/cli/`, capped at the 50 most recent jobs) stay in `.collab/`, which automatically creates `.collab/.gitignore` containing `*`.
 - **Path containment**: Plan and log paths configured in `docs/collab/roles.json` are strictly verified to resolve inside the target repository root.
 
 ### Background CLI (`cli`) Mode
 
-- **File & command execution**: Background CLI workers spawn `claude`, `codex`, or `agy` in a dedicated project session (never touching open IDE chats) and attach `aichat` temporarily without altering your global configs. Awakened agents **can edit repository files and run shell commands**—only enable `cli` in trusted repositories.
+- **File & command execution**: Background CLI workers spawn `claude`, `codex`, or `agy` in a dedicated project session (never touching open IDE chats), run **one job at a time per project** (later tasks queue cleanly to avoid overwriting shared files), and attach `aichat` temporarily without altering your global configs. Awakened agents **can edit repository files and run shell commands**—only enable `cli` in trusted repositories.
 - **Built-in reviewers & Windows 10 notice**:
   - Claude Code runs with `--permission-mode auto`, Codex with `workspace-write` + `auto-review`, and Antigravity with `--mode auto`.
   - **Windows 10 notice for Antigravity (`agy`)**: Antigravity's automatic approval mode requires **Windows 11 24H2 (Build 26100+)**. On older Windows builds (such as Windows 10), `aichat-mcp` allows shell commands in a session-only temporary settings file while **preserving your existing `deny` rules from `~/.gemini/antigravity-cli/settings.json`** (without modifying your original file). This is disclosed explicitly when registering the address.
@@ -108,9 +111,12 @@ Because AIChat_MCP supports both background CLI invocation and local desktop pre
   - Privilege match: If VS Code runs elevated (Administrator), the MCP client must run at the same privilege level (checked before sending input to avoid silent Windows UIPI drops).
   - Layout: Claude Code uses a detached editor window (`window`); Codex (`sidebar`) requires the target thread open; Antigravity (`sidebar`) expects the default `vscode` keybinding scheme (`Ctrl+L`).
 
-## Adding a New Language Pack & Workflows
+## Extending: Agents, Languages & Workflows
 
-Templates are split cleanly into shared collaboration files under `src/aichat_mcp/languages/<lang>/template/` and workflow-specific files under `src/aichat_mcp/workflows/<workflow>/` (currently shipping the built-in `software` workflow with `workflow.json`, `README.md`, and `CLAUDE.md`, `side/plan.md`, `tests/README.md` per language; missing translations fall back cleanly to English without runtime LLM rewrites).
+All client-specific settings, languages, and workflows live in data files outside Python code:
+
+- **Agent configs (`src/aichat_mcp/agents/<app>.json`)**: CLI flags, temp configs, sidebar commands, output parsers, and native messaging hints for each agent (`claude.json`, `codex.json`, `antigravity.json`) live in JSON—see [`src/aichat_mcp/agents/README.md`](src/aichat_mcp/agents/README.md). Adding a new agent or updating changed CLI flags requires editing only a single JSON file.
+- **Language packs & workflows**: Templates are split cleanly into shared collaboration files under `src/aichat_mcp/languages/<lang>/template/` and workflow-specific files under `src/aichat_mcp/workflows/<workflow>/` (currently shipping the built-in `software` workflow with `workflow.json`, `README.md`, and `CLAUDE.md`, `side/plan.md`, `tests/README.md` per language; missing translations fall back cleanly to English without runtime LLM rewrites).
 
 No Python code changes are required to add a new language:
 

@@ -197,11 +197,11 @@ def test_language_follows_the_project(tmp_path: Path, monkeypatch: pytest.Monkey
 
     path = repos["en"] / "docs/collab/roles.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert (data["version"], data["language"]) == (1, "en")
+    assert (data["version"], data["language"]) == (2, "en")
     # 最早的格式只有角色列表，当中文
     path.write_text(json.dumps(data["roles"]), encoding="utf-8")
     assert server.check(str(repos["en"]), "Backend") == "没有新帖"
-    for change, message in (({"version": 2}, "升级"), ({"language": "xx"}, "语言包")):
+    for change, message in (({"version": 3}, "升级"), ({"language": "xx"}, "语言包")):
         path.write_text(json.dumps(data | change), encoding="utf-8")
         with pytest.raises(ValueError, match=message):
             server.check(str(repos["en"]), "Backend")

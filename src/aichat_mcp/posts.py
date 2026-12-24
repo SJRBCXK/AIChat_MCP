@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aichat_mcp import i18n
-from aichat_mcp.project import THREADS, find_role, in_project_language, read_text, write_lock, write_text
+from aichat_mcp.project import THREADS, Role, find_role, in_project_language, read_roles, read_text, write_lock, write_text
 
 HEADING = re.compile(r"^### \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\s*·\s")
 ANCHOR = re.compile(r'^<a id="([^"]+)"></a>\s*$')
@@ -104,9 +104,22 @@ def _next_step(body: list[str]) -> str:
     return ""
 
 
+def _writer(roles: list[Role], author: str) -> Role | None:
+    """这个署名是哪个角色：能对上几个就取最长的，所以「后端」不会认领「后端-测试」的帖子。
+
+    名字后面只能接括号、空格这类分隔，兼容「第三方（代用户定稿）」，又不会把「DevOps」当成「Dev」。
+    """
+    found = [
+        (len(name), role) for role in roles for name in (role.name, role.id)
+        if re.match(rf"{re.escape(name)}(?![\w-])", author)
+    ]
+    return max(found, key=lambda pair: pair[0])[1] if found else None
+
+
 def drafts(repo: Path, role: str) -> list[Post]:
     """查询指定角色已通过 ``new`` 创建骨架、但尚未替换占位的草稿帖子。"""
-    return [post for post in read_posts(repo) if post.pending and post.author.startswith(role)]
+    me, roles = find_role(repo, role), read_roles(repo)
+    return [post for post in read_posts(repo) if post.pending and _writer(roles, post.author) == me]
 
 
 @in_project_language
@@ -114,13 +127,13 @@ def check(repo: Path, role: str, *, mark_read: bool = True) -> list[Post]:
     """查询其他角色发布且指定角色尚未阅读的往来帖。
 
     首次查询且本地无已读记录时，默认返回其他角色最近 10 条帖子，更早记录视作已读；
-    传入 ``mark_read=False`` 可执行只读预览，不更新 ``.collab/seen-<role>.json``。
+    传入 ``mark_read=False`` 可执行只读预览，不更新 ``.collab/seen-<id>.json``。
     """
-    find_role(repo, role)
+    me, roles = find_role(repo, role), read_roles(repo)
     posts = [post for post in read_posts(repo) if not post.pending]
     # 无法识别署名的帖子同样保留列出，避免遗漏手工帖
-    others = [post for post in posts if not post.author.startswith(role)]
-    path = repo / ".collab" / f"seen-{role}.json"
+    others = [post for post in posts if _writer(roles, post.author) != me]
+    path = repo / ".collab" / f"seen-{me.id}.json"
     if path.exists():
         seen = set(json.loads(read_text(path)))
         new = [post for post in others if post.key not in seen]

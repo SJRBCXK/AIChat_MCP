@@ -17,6 +17,9 @@
   "notice.address": [
     "Post: {where}"
   ],
+  "notice.automatic": [
+    "This notice was sent by a tool; the user did not write it. When you notify someone next, pass trigger={code}. "
+  ],
   "notice.closing": [
     "Read the post, then act on it following CLAUDE.md."
   ],

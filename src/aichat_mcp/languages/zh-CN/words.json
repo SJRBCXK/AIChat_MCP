@@ -17,6 +17,9 @@
   "notice.address": [
     "帖子：{where}"
   ],
+  "notice.automatic": [
+    "这是工具送来的通知，不是用户说的话。接着通知别人时，trigger 填 {code}。"
+  ],
   "notice.closing": [
     "请读帖后按 CLAUDE.md 处理。"
   ],

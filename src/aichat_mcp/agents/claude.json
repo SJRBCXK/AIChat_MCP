@@ -1,0 +1,41 @@
+{
+  "methods": ["window", "cli"],
+  "native": {
+    "find": {
+      "en": "call the ListAgents tool; it is the name after \"This session is\", without the part in square brackets",
+      "zh-CN": "用 ListAgents 工具，开头「This session is」后面的就是，不带方括号那一段"
+    },
+    "send": {
+      "en": "Send it with the SendMessage tool: put {{chat}} in \"to\", and everything between the lines in \"message\", unchanged.",
+      "zh-CN": "用 SendMessage 工具发：to 填 {{chat}}，message 填横线之间的全部文字，一字不改。"
+    }
+  },
+  "cli": {
+    "program": "claude",
+    "places": [
+      ".local/bin/claude*",
+      ".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude*"
+    ],
+    "hidden_env": [
+      "AI_AGENT", "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET",
+      "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID"
+    ],
+    "files": {
+      "mcp.json": {"content": {"mcpServers": {"aichat": "{{tool}}"}}}
+    },
+    "choose_session_id": true,
+    "first": [
+      "-p", "--mcp-config", "{{path:mcp.json}}", "--permission-mode", "auto", "--output-format", "stream-json", "--verbose",
+      "--session-id", "{{session}}"
+    ],
+    "again": [
+      "-p", "--mcp-config", "{{path:mcp.json}}", "--permission-mode", "auto", "--output-format", "stream-json", "--verbose",
+      "--resume", "{{session}}"
+    ],
+    "input": "{{text}}",
+    "output": [
+      {"when": {"type": "result", "is_error": true}, "said": ["result"], "failed": true},
+      {"when": {"type": "result"}, "said": ["result"], "failed": false}
+    ]
+  }
+}

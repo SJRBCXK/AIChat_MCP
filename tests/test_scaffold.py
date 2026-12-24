@@ -26,6 +26,8 @@ def test_each_side_has_its_own_folder(repo: Path) -> None:
     }
     plan = (repo / "docs/kernel/kernel_plan.md").read_text(encoding="utf-8")
     assert "| L01 |" in plan and "后端维护" in plan
+    rules = (repo / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "_claude_reply.md" in rules and "_gpt_reply.md" in rules
 
 
 def test_links_and_anchors_resolve(repo: Path) -> None:

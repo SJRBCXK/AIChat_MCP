@@ -10,6 +10,7 @@ docs/
     protocol.md         协作协议说明（中文：核心通用协议、预设与无工具指南）
     protocol.en.md      协作协议说明（英文版，与 protocol.md 互链）
     glossary.md         术语表
+    api/                源码说明：architecture.html 架构图，用浏览器打开
     backend/            后端：backend_plan.md 计划、backend_log/ 执行记录
     frontend/           前端：frontend_plan.md 计划、frontend_log/ 执行记录
     plan.md  log/       12-24 之前的旧计划和记录
@@ -38,6 +39,7 @@ docs/
 | [`protocol.md`](protocol.md) | 中文参与者与接入方 | 通用 Markdown 协作协议、领域预设、手工参与指南与 `.collab/` 说明 | 参考 | 协议格式或状态约定变了 |
 | [`protocol.en.md`](protocol.en.md) | 英文参与者与接入方 | 英文版协作协议说明（与 `protocol.md` 顶部互链） | 参考 | 协议格式或状态约定变了 |
 | [`glossary.md`](glossary.md) | 所有参与者 | 角色、建联、回信地址、通知链、叫停等统一术语 | 参考 | 新增或改用词 |
+| [`api/architecture.html`](api/architecture.html) | 想读懂源码的人 | 源码架构图：模块、主要方法、六个工具各走哪条路；下载后用浏览器打开 | 现状 | 模块、主要方法或调用关系变了（后端手工改） |
 | [`backend/backend_plan.md`](backend/backend_plan.md) | 所有参与者 | 后端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`backend/backend_log/`](backend/backend_log/README.md) | 所有参与者 | 后端的按日执行记录 | 记录 | 每做完一步 |
 | [`frontend/frontend_plan.md`](frontend/frontend_plan.md) | 所有参与者 | 前端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |

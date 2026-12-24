@@ -8,8 +8,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from aichat_mcp import i18n
-from aichat_mcp.project import ROLES_FILE, THREADS, Role, dump_roles, project_language, write_lock, write_text
+from aichat_mcp import apps, i18n
+from aichat_mcp.project import ROLES_FILE, THREADS, Role, dump_roles, project_language, read_roles, read_text, write_lock, write_text
 
 WORKFLOWS = Path(__file__).parent / "workflows"
 WORKFLOW = "software"  # 目前只有这一种，有第二种时再让 init 选
@@ -36,7 +36,8 @@ def init_project(
 ) -> tuple[list[str], list[str]]:
     """在目标仓库初始化协作文档骨架，仅补齐缺失文件。
 
-    角色的几个参数不写时，用工作流的默认值。
+    角色的几个参数不写时，用工作流的默认值。项目已经有 ``roles.json`` 时以它为准，参数不起作用，
+    里面新加的角色会补上计划和记录。
     ``language`` 是语言包的名字，不写就用这台电脑的语言；项目已经定过语言时以 ``roles.json`` 为准。
 
     Returns:
@@ -51,29 +52,68 @@ def init_project(
         "reviewer": {"agent": reviewer},
     }
     with i18n.speaking(chosen), i18n.speaking(project_language(repo)):
-        return _init(repo, name, {
-            key: _role(default | {field: value for field, value in given[key].items() if value})
+        named = {
+            key: _role(key, default | {field: value for field, value in given[key].items() if value})
             for key, default in default_roles().items()
-        })
+        }
+        if not (repo / ROLES_FILE).exists():
+            sides = [role for role in named.values() if role.plan]
+            if any(len(set(used)) < len(sides) for used in ([s.plan.lower() for s in sides], [s.prefix for s in sides])):
+                raise ValueError(i18n.tr("init.same"))
+            return _init(repo, name, named, list(named.values()))
+        roles = read_roles(repo)
+        _check_new_files(repo, roles)
+        names = {key: set(default["name"].values()) | {key} for key, default in default_roles().items()}
+        # 模板里写明了后端、前端、第三方，项目里有对应的角色就用项目的
+        found = {key: role for role in roles for key in names if names[key] & {role.id, role.name}}
+        return _init(repo, name, named | found, roles)
 
 
-def _role(settings: dict) -> Role:
+def _role(key: str, settings: dict) -> Role:
     names, folder, prefix = settings["name"], settings["folder"], settings["prefix"]
     name = names.get(i18n.current()) or names[i18n.FALLBACK]
     if not folder:
-        return Role(name, settings["agent"])
+        return Role(key, name, settings["agent"])
     if not re.fullmatch(r"[A-Za-z][\w-]*", folder) or folder.lower() in RESERVED:
         raise ValueError(i18n.tr("init.bad_folder", folder=folder))
     if not re.fullmatch(r"[A-Z]+", prefix):
         raise ValueError(i18n.tr("init.bad_prefix", prefix=prefix))
-    return Role(name, settings["agent"], f"docs/{folder}/{folder}_plan.md", f"docs/{folder}/{folder}_log", prefix)
+    return Role(key, name, settings["agent"], f"docs/{folder}/{folder}_plan.md", f"docs/{folder}/{folder}_log", prefix)
 
 
-def _init(repo: Path, name: str, roles: dict[str, Role]) -> tuple[list[str], list[str]]:
-    sides = [role for role in roles.values() if role.plan]
-    if any(len(set(used)) < len(sides) for used in ([s.plan.lower() for s in sides], [s.prefix for s in sides])):
-        raise ValueError(i18n.tr("init.same"))
-    files = _build(name, roles)
+def _check_new_files(repo: Path, roles: list[Role]) -> None:
+    """``roles.json`` 是手写的，要新建计划和记录的角色先查一遍；文件已经有的不管，原来怎么放都行。"""
+    for role in roles:
+        if not (role.plan or role.log) or all((repo / file).exists() for file in (role.plan, role.log) if file):
+            continue
+        shape = re.fullmatch(r"(docs/[^/]+)/[^/]+\.md\n\1/[^/]+", f"{role.plan}\n{role.log}")  # 模板里的链接照这个位置写
+        if not shape:
+            raise ValueError(i18n.tr("init.bad_paths", name=role.name))
+        if not re.fullmatch(r"[A-Z]+", role.prefix):
+            raise ValueError(i18n.tr("init.bad_prefix", prefix=role.prefix))
+        if any(role.prefix == other.prefix and role.plan != other.plan for other in roles):
+            raise ValueError(i18n.tr("init.same_prefix", prefix=role.prefix))
+
+
+def missing_rows(repo: Path) -> list[str]:
+    """新加了角色、但 ``CLAUDE.md`` 和文档地图还没写到的，说明该补什么。这两份归用户定稿，所以不自动改。"""
+    def read(file: str) -> str:
+        return read_text(repo / file) if (repo / file).exists() else ""
+
+    roles, rules, index = read_roles(repo), read("CLAUDE.md"), read("docs/README.md")
+    unknown = [role.name for role in roles if not re.search(rf"\|\s*\**{re.escape(role.name)}\**\s*\|", rules)]
+    rows = [
+        row for role in roles if role.plan and role.log
+        for row in _document_rows(_templates()["side/document_rows.md"], role).splitlines()
+        if row.split("|")[1].strip() not in index
+    ]
+    lines = [i18n.tr("init.add_roles", names=i18n.join(unknown))] if unknown else []
+    return lines + ([i18n.tr("init.add_rows"), *dict.fromkeys(rows)] if rows else [])
+
+
+def _init(repo: Path, name: str, named: dict[str, Role], roles: list[Role]) -> tuple[list[str], list[str]]:
+    """``named`` 是模板里点名的几方，``roles`` 是项目里的全部角色。"""
+    files = _build(name, named, roles)
     if not any((repo / THREADS).glob("*.md")):
         files[f"{THREADS}/.gitkeep"] = ""  # Git 不记录空文件夹
     created, kept = [], []
@@ -100,22 +140,22 @@ def _templates() -> dict[str, Path]:
     }
 
 
-def _build(name: str, roles: dict[str, Role]) -> dict[str, str]:
+def _build(name: str, named: dict[str, Role], roles: list[Role]) -> dict[str, str]:
     """基于模板渲染全部目标文件，返回 ``{相对路径: 文件内容}`` 映射。"""
     now = datetime.now()
     templates = _templates()
-    sides = [role for role in roles.values() if role.plan]
+    sides = [role for role in roles if role.plan and role.log]
     values = {
         "project": name,
         "date": f"{now:%Y-%m-%d}",
         "time": f"{now:%m-%d %H:%M}",
         "document_rows": "\n".join(_document_rows(templates["side/document_rows.md"], side) for side in sides),
     }
-    for key, role in roles.items():
+    for key, role in named.items():
         values |= {key: role.agent, f"{key}_mark": _reply_mark(role.agent)}
         if role.plan:
             values[f"{key}_folder"] = f"{Path(role.plan).parent.as_posix()}/"
-    files = {ROLES_FILE: dump_roles(list(roles.values()), i18n.current())}
+    files = {ROLES_FILE: dump_roles(roles, i18n.current())}
     for relative, path in templates.items():
         if not relative.startswith("side/"):
             # 模板源文件名不带前导点，避免其在本仓库执行检查时误生效
@@ -140,9 +180,9 @@ def _document_rows(path: Path, side: Role) -> str:
 
 
 def _reply_mark(agent: str) -> str:
-    """生成正式审查回复文件名的代理后缀（Codex 按历史惯例映射为 ``gpt``）。"""
+    """审查回复的文件名后缀，默认就是软件名；有别的习惯叫法的写在 ``reply_mark``。"""
     mark = re.sub(r"\W+", "_", agent.lower()).strip("_")
-    return "gpt" if mark == "codex" else mark
+    return apps.setting(mark, "reply_mark", mark)
 
 
 def _fill(path: Path, values: dict[str, str]) -> str:

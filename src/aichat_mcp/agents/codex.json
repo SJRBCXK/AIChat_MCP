@@ -1,0 +1,27 @@
+{
+  "methods": ["sidebar", "window", "cli"],
+  "reply_mark": "gpt",
+  "sidebar": {"command": "Codex: Open Codex Sidebar", "then": []},
+  "cli": {
+    "program": "codex",
+    "places": [".vscode/extensions/openai.chatgpt-*/bin/*/codex*"],
+    "hidden_env": ["CODEX_THREAD_ID"],
+    "first": [
+      "exec", "--approve-for-me", "--json", "--skip-git-repo-check",
+      "-c", "mcp_servers.aichat.command={{toml:python}}", "-c", "mcp_servers.aichat.args={{toml:arguments}}",
+      "-c", "mcp_servers.aichat.env={{toml:environment}}", "-"
+    ],
+    "again": [
+      "exec", "resume", "-c", "sandbox_mode='workspace-write'", "--approvals-reviewer", "auto-review",
+      "--json", "--skip-git-repo-check",
+      "-c", "mcp_servers.aichat.command={{toml:python}}", "-c", "mcp_servers.aichat.args={{toml:arguments}}",
+      "-c", "mcp_servers.aichat.env={{toml:environment}}", "{{session}}", "-"
+    ],
+    "input": "{{text}}",
+    "output": [
+      {"when": {"thread_id": "*"}, "session": "thread_id"},
+      {"when": {"type": "item.completed", "item.type": "agent_message"}, "said": ["item.text"]},
+      {"when": {"type": "turn.failed"}, "said": ["error.message", "error"], "failed": true}
+    ]
+  }
+}

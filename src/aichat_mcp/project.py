@@ -3,6 +3,7 @@
 import functools
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Generator
@@ -16,7 +17,8 @@ from aichat_mcp import i18n
 THREADS = "docs/collab/threads"
 THREADS_INDEX = "docs/collab/threads.md"
 ROLES_FILE = "docs/collab/roles.json"
-ROLES_VERSION = 1
+ROLES_VERSION = 2  # 2：角色加了 id
+AUTO_STOP = {"enabled": True, "limit": 30}  # 用户上次开口后，自动通知满几次就停
 
 
 @dataclass(frozen=True)
@@ -27,7 +29,8 @@ class Role:
     二者为空字符串表示该角色不维护独立计划与执行记录（如仅负责审查归档的第三方）。
     """
 
-    name: str
+    id: str  # 固定不变，本机状态按它存；``roles.json`` 里没写就用名字
+    name: str  # 显示名和帖子署名，可以改
     agent: str
     plan: str = ""
     log: str = ""
@@ -35,8 +38,8 @@ class Role:
 
 
 def dump_roles(roles: list[Role], language: str) -> str:
-    """``roles.json`` 的内容：格式版本、项目语言和角色。"""
-    data = {"version": ROLES_VERSION, "language": language, "roles": [asdict(role) for role in roles]}
+    """``roles.json`` 的内容：格式版本、项目语言、自动停止的设置和角色。"""
+    data = {"version": ROLES_VERSION, "language": language, "auto_stop": AUTO_STOP, "roles": [asdict(role) for role in roles]}
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -85,16 +88,34 @@ def in_project_language[R: (Path, str), **P, T](
     return wrapped
 
 
+def auto_stop(repo: Path) -> int:
+    """用户上次开口后，最多自动通知几次；0 表示不自动停。没写就用默认值。"""
+    given = (_load_roles(repo) or {}).get("auto_stop", {})
+    if isinstance(given, dict) and given.keys() <= AUTO_STOP.keys():
+        enabled, limit = (AUTO_STOP | given).values()
+        if type(enabled) is bool and type(limit) is int and limit > 0:
+            return limit if enabled else 0
+    raise ValueError(i18n.tr("project.bad_auto_stop", file=ROLES_FILE))
+
+
 def read_roles(repo: Path) -> list[Role]:
-    """读 ``docs/collab/roles.json`` 里的全部角色，并校验计划／日志路径不得越出项目根目录。"""
+    """读 ``docs/collab/roles.json`` 里的全部角色；``id`` 和名字不能重复，计划／日志路径不得越出项目根目录。"""
     data = _load_roles(repo)
     if data is None:
         raise ValueError(i18n.tr("project.not_set_up", repo=repo, file=ROLES_FILE))
     try:
-        roles = [Role(**item) for item in data["roles"]]
-    except TypeError:  # 不是对象，或者字段多了、少了
+        roles = [Role(**({"id": item.get("name")} | item)) for item in data["roles"]]
+    except (TypeError, AttributeError):  # 不是对象，或者字段多了、少了
         raise ValueError(i18n.tr("project.broken", file=ROLES_FILE)) from None
+    if not all(isinstance(value, str) for role in roles for value in asdict(role).values()):
+        raise ValueError(i18n.tr("project.broken", file=ROLES_FILE))
+    owners: dict[str, Role] = {}
     for role in roles:
+        if not role.id or re.search(r'[\\/:*?"<>|]', role.id):  # 要用在文件名里
+            raise ValueError(i18n.tr("project.bad_id", file=ROLES_FILE, id=role.id))
+        for key in (role.id, role.name):  # 一方的 id 也不能是另一方的名字，否则分不清指谁
+            if owners.setdefault(key.casefold(), role) is not role:  # Windows 的文件名不分大小写
+                raise ValueError(i18n.tr("project.same_role", file=ROLES_FILE, name=key))
         for relative in filter(None, (role.plan, role.log)):
             if not (repo / relative).resolve().is_relative_to(repo.resolve()):
                 raise ValueError(i18n.tr("project.outside", file=ROLES_FILE, name=role.name, path=relative))
@@ -102,10 +123,10 @@ def read_roles(repo: Path) -> list[Role]:
 
 
 def find_role(repo: Path, name: str) -> Role:
-    """按角色名查找配置。"""
+    """按名字或 ``id`` 找角色。"""
     roles = read_roles(repo)
     for role in roles:
-        if role.name == name:
+        if name in (role.id, role.name):
             return role
     raise ValueError(i18n.tr("project.no_role", name=name, known=i18n.join(role.name for role in roles)))
 

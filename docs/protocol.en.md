@@ -49,14 +49,15 @@ Four core rules:
 
 ### 2.2 Roles & Language (`docs/collab/roles.json`)
 
-`roles.json` declares the protocol format version, the project's working language, and participating roles. Any number of roles and custom names are supported, and roles may either own separate folders or share one plan and log directory:
+`roles.json` declares the protocol format version, the project's working language, and participating roles (each with a stable `id`, display `name`, plan path, log folder, and prefix). Any number of roles and custom names are supported, and roles may either own separate folders or share one plan and log directory:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "language": "en",
   "roles": [
     {
+      "id": "backend",
       "name": "Backend",
       "agent": "Claude",
       "plan": "docs/backend/backend_plan.md",
@@ -64,6 +65,7 @@ Four core rules:
       "prefix": "B"
     },
     {
+      "id": "reviewer",
       "name": "Reviewer",
       "agent": "Antigravity",
       "plan": "",
@@ -76,9 +78,12 @@ Four core rules:
 
 Safety & compatibility rules:
 
-- `plan` and `log` must be relative paths resolving strictly inside the repository root (path traversal is rejected).
+- **Stable `id` vs. display `name`**: `id` is immutable and keys machine-local state (`.collab/seen-<id>.json`, `addresses.json`), while `name` is used in post headings and can be renamed without losing local state. Both `id` and `name` must be unique (case-insensitively), and `id` must not contain filename-illegal characters; tools accept either `id` or `name` for `role`, `sender`, and `to`.
+- **Adding new roles**: After adding roles to an existing `roles.json`, run `init` again to scaffold missing `plan.md` and `log/README.md` files from `roles.json` (existing files are untouched) and get exact reminders of rows to add to `CLAUDE.md` and `docs/README.md`.
+- `plan` and `log` must be relative paths resolving strictly inside the repository root (any path traversal rejects the whole file).
 - Empty `plan` and `log` strings mark a role without its own plan/log (for example, an independent reviewer storing reports under `docs/reviews/`).
-- **Backward compatibility**: Legacy array-only `roles.json` files remain readable and default to `zh-CN` when `language` is omitted.
+- **Auto-stop switch (optional `auto_stop`)**: Configure `"auto_stop": {"enabled": true, "limit": 30}` at the top level of `roles.json` (also the default when omitted) to cap unattended automatic notices across the project; invalid values raise an explicit error instead of silently falling back.
+- **Backward compatibility**: Version 1 files (without `id`, defaulting `id` to `name`) and legacy array-only `roles.json` files (defaulting to `zh-CN`) remain readable without migration.
 - **Multilingual interoperability**: Writing follows the repository's `language`, while parsing merges keywords from all installed language packs (case-insensitive, optional colon). Mixed-language repositories parse cleanly without dropping posts. Changing `language` mid-project affects only newly written content.
 
 ### 2.3 Progress Table (`plan.md`) & Overview (`docs/progress.md`)
@@ -156,18 +161,19 @@ Parsing & stability rules:
 
 | Path | Purpose | Compatibility & Safety |
 | --- | --- | --- |
-| `seen-<role>.json` | Stable keys of posts already read by `<role>` | First run surfaces the 10 most recent posts from other roles |
-| `addresses.json` | Bound window handles or dedicated `cli` session IDs | Unknown fields are ignored on load for forward/backward compatibility |
-| `rounds.json` | Consecutive auto-notify counter & global `stop` timestamp | Halts after 10 automatic handoffs; `stop` immediately cuts active chains |
-| `cli/` | Background CLI job records (`*.json`, language-neutral state codes), raw logs (`*.log`), and temporary configs | Keeps the 50 most recent jobs/logs; isolates noisy CLI output from Git |
+| `seen-<id>.json` | Stable keys of posts already read by role `<id>` (survives display-name renames) | First run surfaces the 10 most recent posts from other roles |
+| `addresses.json` | Bound window handles, dedicated `cli` session IDs, or same-app `chat_name` handles | Keyed by role `id`; unknown fields are ignored on load for forward/backward compatibility |
+| `rounds.json` | Project-wide auto-notify counter, last 200 notice codes (`[aichat:6-char]`), and global `stop` timestamp | `notify` verifies `trigger` against issued codes (background sessions reject `user`); halts at `auto_stop.limit` (default 30); `stop` permanently invalidates prior codes |
+| `cli/` | Background CLI job records (`*.json`, language-neutral state codes), raw logs (`*.log`), and temporary configs | Runs one background job at a time per project (later tasks queue); keeps the 50 most recent jobs/logs outside Git |
 | `write.lock` | Cross-process exclusive write lock | Stale locks older than 60 seconds are reclaimed automatically |
 
 ---
 
-## 6. Extending with Language Packs & Workflows
+## 6. Extending Agents, Language Packs & Workflows
 
-Protocol keywords, messages, and templates live outside the Python code in two directories:
+Agent-specific adapters, protocol keywords, messages, and templates live outside the Python code in three directories:
 
+- `src/aichat_mcp/agents/<app>.json` (built-in: `claude.json`, `codex.json`, `antigravity.json`): per-agent delivery methods, sidebar commands, CLI flags, temporary configs, output rules, and optional `native` session-messaging hints (see [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)); adding or updating an agent requires no Python changes.
 - `src/aichat_mcp/languages/<lang>/` (built-in: `en/` and `zh-CN/`): shared `messages.json`, `words.json`, and workflow-agnostic starter templates under `template/`.
 - `src/aichat_mcp/workflows/<workflow>/` (built-in: `software/`): `workflow.json` (localized default role names, folders, prefixes), `README.md`, and workflow-specific templates per language that override matching files from the language pack.
 

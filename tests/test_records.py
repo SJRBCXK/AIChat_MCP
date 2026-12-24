@@ -96,7 +96,7 @@ def test_wrong_input_is_rejected_without_writing(repo: Path) -> None:
     new_post(repo, "前端", "甲", "提议", topic="a", anchor="used", now=NOW)
     before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
     cases = [
-        (lambda: new_post(repo, "backend", "甲", "回复", topic="a", now=NOW), "没有「backend」"),
+        (lambda: new_post(repo, "运维", "甲", "回复", topic="a", now=NOW), "没有「运维」"),
         (lambda: new_post(repo, "后端", "甲", "回复", now=NOW), "topic"),
         (lambda: new_post(repo, "后端", "甲", "回复", reply_to="没有这帖", now=NOW), "找不到"),
         (lambda: new_post(repo, "后端", "甲", "回复", reply_to="2026-12-24.md#", now=NOW), "锚点"),

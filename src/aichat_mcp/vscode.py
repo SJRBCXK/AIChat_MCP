@@ -12,9 +12,8 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 
-from aichat_mcp import i18n
+from aichat_mcp import apps, i18n
 from aichat_mcp.addresses import Address
 from aichat_mcp.system import Desktop, Interrupted, UserInput, Window
 
@@ -22,28 +21,12 @@ IDLE, IDLE_AGAIN = 3, 5  # 首次空闲等待阈值与被打断后的退让等�
 MAX_WAIT = 45  # 单次投递总等待上限（秒），避免超出 MCP 客户端工具调用超时
 
 
-@dataclass(frozen=True)
-class Focus:
-    """VS Code 侧栏聚焦策略：先经命令面板执行 ``command``，再按需发送后续组合键 ``then``。"""
-
-    command: str
-    then: tuple[str, ...] = ()
-
-
-SIDEBARS = {
-    "codex": Focus("Codex: Open Codex Sidebar"),
-    # Antigravity 的 Ctrl+L 为切换开关（已聚焦时会关闭面板）：先将焦点移至状态栏确保离开侧栏，再按 Ctrl+L 必为聚焦输入框。
-    # 依赖扩展设置 antigravity.keybindingScheme 为默认值 vscode（切换为 agy 方案时快捷键变为 Ctrl+I）。
-    "antigravity": Focus("View: Focus Status Bar", ("ctrl", "l")),
-}
-
-
 class _LostFocus(ValueError):
     pass
 
 
-def deliver(desktop: Desktop, address: Address, window: Window, text: str) -> str:
-    """在跨进程互斥与键鼠避让护栏下，将通知文本预填至目标 VS Code 聊天框并按需读回核对后发送。"""
+def deliver(desktop: Desktop, address: Address, window: Window, text: str) -> tuple[bool, str]:
+    """在跨进程互斥与键鼠避让护栏下，将通知文本预填至目标 VS Code 聊天框并按需读回核对后发送。返回按没按回车，和给 Agent 的说明。"""
     deadline = time.monotonic() + MAX_WAIT
     with desktop.exclusive(MAX_WAIT) as user:
         idle = IDLE
@@ -69,10 +52,10 @@ def _paste(
     desktop.activate(window.hwnd)
     desktop.pause(0.3)
     if address.method == "sidebar":  # 独立窗口激活后，光标自己会回到输入框
-        focus = SIDEBARS[address.app]
-        _run_command(desktop, user, clipboard, window, focus.command)
-        if focus.then:
-            _press(desktop, user, window, *focus.then)
+        focus = apps.setting(address.app, "sidebar")
+        _run_command(desktop, user, clipboard, window, focus["command"])
+        if focus["then"]:
+            _press(desktop, user, window, *focus["then"])
             desktop.pause(0.8)
     user.check()
     _confirm_title(desktop, address, window)
@@ -82,7 +65,7 @@ def _paste(
 
 def _check_and_send(
     desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window, text: str
-) -> str:
+) -> tuple[bool, str]:
     """粘贴后执行本机读回核对，并在开启 ``auto_send`` 且内容严格一致时回车发送；本阶段不再向外抛出 ``Interrupted``。"""
     pasted = i18n.tr("paste.pasted", name=address.name)
     advice = i18n.tr("paste.advice")
@@ -93,13 +76,13 @@ def _check_and_send(
             user.check()  # 用户刚好在操作时，读到的不算数
             raise ValueError(i18n.tr("paste.not_found", name=address.name))
         if found != text:
-            return i18n.tr("paste.not_empty", pasted=pasted, advice=advice)
+            return False, i18n.tr("paste.not_empty", pasted=pasted, advice=advice)
         if not address.auto_send:
-            return i18n.tr("paste.result", pasted=pasted, advice=advice)
+            return False, i18n.tr("paste.result", pasted=pasted, advice=advice)
         _press(desktop, user, window, "enter")
     except (Interrupted, _LostFocus):
-        return i18n.tr("paste.user_busy", pasted=pasted, advice=advice)
-    return i18n.tr("paste.sent", name=address.name)
+        return False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice)
+    return True, i18n.tr("paste.sent", name=address.name)
 
 
 def _read_back(desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window) -> str:

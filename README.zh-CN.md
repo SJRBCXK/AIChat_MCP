@@ -1,5 +1,7 @@
 # AIChat_MCP
 
+[![自动测试](https://github.com/SJRBCXK/AIChat_MCP/actions/workflows/tests.yml/badge.svg)](https://github.com/SJRBCXK/AIChat_MCP/actions/workflows/tests.yml)
+
 [English](README.md) | 简体中文
 
 让多个 AI Agent（Claude Code、Codex、Antigravity 等）通过目标仓库中的普通 Markdown 往来帖协同开发的本地 MCP 工具。
@@ -13,8 +15,8 @@
 | `init` | 按指定 `language`（内置 `zh-CN` / `en`，支持扩展语言包）给项目搭好协作文档骨架（`CLAUDE.md`、`AGENTS.md`、`docs/`、`docs/progress.md`、`tests/README.md`），已有文件一律不动 | 目标仓库缺失的协作文档与 `docs/progress.md` | 全平台 |
 | `new` | 开一条往来帖（`post`）、执行记录（`log`）或计划事项（`plan`）；自动写好时间、锚点、跨天链接、3000 行续卷、按表头对齐的新计划行（含「轮到」列）与索引，并刷新 `docs/progress.md` | 目标仓库对应 Markdown、索引与 `docs/progress.md` | 全平台 |
 | `check` | 列出别人发的新帖（附行号范围、锚点与「下一步」）、提醒未写完草稿，并显示后台 `cli` 最近任务状态；支持 `mark_read=false` 只读不标已读，绝不改动进 Git 的仓库文件 | 目标仓库 `.collab/seen-*.json` | 全平台 |
-| `register` | 在用户显式要求「建联」时，登记角色的投递方式：后台命令行（`cli`）或 VS Code 窗口／侧栏（`window` / `sidebar`） | 目标仓库 `.collab/addresses.json` | `cli` 全平台；窗口限 Windows (VS Code) |
-| `notify` | 把帖子位置、一句摘要和回信地址送给对方：窗口模式默认只预填粘贴不回车；`cli` 模式在后台专用会话中处理并立即返回；同时刷新 `docs/progress.md` | 临时借用剪贴板／窗口，或写 `.collab/cli/` 并刷新 `docs/progress.md` | `cli` 全平台；窗口限 Windows (VS Code) |
+| `register` | 在用户显式要求「建联」时，登记角色的投递方式：后台命令行（`cli`）、VS Code 窗口／侧栏（`window` / `sidebar`），以及可选的同软件会话名 `chat_name` | 目标仓库 `.collab/addresses.json` | `cli` 全平台；窗口限 Windows (VS Code) |
+| `notify` | 把帖子位置、一句摘要和首尾 `[aichat:编号]` 送给对方：同软件且登记了 `chat_name` 时返回通知原文由 Agent 用自带工具直发；窗口模式默认只预填粘贴不回车；`cli` 模式在后台专用会话中处理并立即返回；同时刷新 `docs/progress.md` | 临时借用剪贴板／窗口，或写 `.collab/cli/` 并刷新 `docs/progress.md` | `cli` 与会话消息全平台；窗口限 Windows (VS Code) |
 | `stop` | 立即结束所有正在运行或排队的后台 `cli` 任务（含其启动的子命令），并中止当前一串自动互相通知；也可在终端直接运行 | 目标仓库 `.collab/rounds.json` | 全平台 |
 
 > 后台 `cli` 送法已支持 **Claude Code（`claude`）、Codex（`codex`）与 Antigravity（`agy`）** 三家命令行，在 Windows 10 上已实测互发、续同一专用会话与强停；macOS / Linux 待真机实测。详细进度见 [后端计划](docs/backend/backend_plan.md)。
@@ -72,6 +74,7 @@ args = ["-P", "-m", "aichat_mcp"]
 - **一眼看全局进度**：打开 `docs/progress.md` 即可看到等你处理的事项（计划主表「轮到」写「用户」的条目）、各方在办、已排期待办、最近完成与未结束讨论。每次 `init`、`new`、`notify` 会自动刷新（`check` 不改动它），手改计划后也可用终端命令 `python -P -m aichat_mcp progress [项目目录]` 手动刷新。
 - **日常收发帖**：开工说「看下新帖」（调用 `check`），需要沟通时说「发帖给前端」（调用 `new` 开好结构后用原生编辑填正文，对方看到完整 diff 且未写完前不会被 `check` 列出）。
 - **跨 Agent 传话**：
+  - **同软件会话消息（不切窗口、不碰剪贴板）**：双方是同一款且配置了 `native` 会话消息的软件（目前支持 Claude Code）且对方建联时填了 `chat_name`，`notify` 会写好带编号的通知原文，由 Agent 直接调用自带会话消息工具发给对方窗口。
   - **后台命令行（`cli`，推荐跨平台）**：说「给前端用 cli 建联」（调用 `register` 传 `method="cli"`），之后发帖并通知对方，对方会在本项目专用会话的后台进程里处理，用 `check` 查看进展与回帖；随时可说「停」或在终端运行 `python -P -m aichat_mcp stop [项目目录]` 强制结束。
   - **VS Code 聊天框预填（`window` / `sidebar`，Windows）**：先在各方聊天框说一声「建联」，之后说「通知前端看帖」。默认只粘贴不回车；仅在用户明确要求时于建联阶段打开 `auto_send`。
 
@@ -82,13 +85,13 @@ args = ["-P", "-m", "aichat_mcp"]
 ### 通用底线
 
 - **工具本身零联网**：`aichat-mcp` 自身不访问任何外部网络，不收集遥测数据；Markdown 原文是唯一事实来源。
-- **防无限互发与随时急停**：无论 `cli` 还是窗口模式，同一串连续自动通知达到 **10 次** 即自动停下请用户介入；随时可调 `stop` 工具或终端 `python -P -m aichat_mcp stop` 终止全部后台进程（含子命令）并切断本串自动接力。
+- **防无限互发与随时急停**：每条通知首尾均带 6 位 `[aichat:编号]` 标记，Agent 调用 `notify` 时必须传 `trigger`（照抄收到的编号，或用户亲口发言时填 `user`；后台 `cli` 会话填 `user` 会被拦截）。无人按回车也会送达的自动通知（`cli` 或窗口真实自动回车）全项目共用计数，达到上限即停（可在 `docs/collab/roles.json` 的 `auto_stop` 配置，默认 `{"enabled": true, "limit": 30}`），直到用户再次开口才重新计；随时可调 `stop` 工具或终端 `python -P -m aichat_mcp stop` 终止全部后台进程（含子命令），叫停前发出的所有通知编号永久作废。
 - **本机状态不污染 Git**：已读记录（`seen-*.json`）、地址登记（`addresses.json`）、轮次状态（`rounds.json`）、后台任务与原始日志（`.collab/cli/`，仅保留最近 50 条）全部保存在目标仓库的 `.collab/` 目录，工具会自动生成 `.collab/.gitignore`（内容 `*`），不进入版本库。
 - **路径防越界**：`docs/collab/roles.json` 中配置的计划与日志路径必须在目标仓库根目录内，越界即报错拒绝写入。
 
 ### 后台命令行（`cli`）模式安全边界
 
-- **后台可改文件与跑命令**：`cli` 模式会在独立后台进程中启动对方的命令行（`claude` / `codex` / `agy`），使用本项目专属会话（不碰用户当前打开的聊天窗口），并临时挂载 `aichat` MCP（不改用户全局配置）。被叫醒的 Agent **可以修改项目文件并运行终端命令**，请仅在受信任仓库使用。
+- **后台可改文件与跑命令**：`cli` 模式会在独立后台进程中启动对方的命令行（`claude` / `codex` / `agy`），使用本项目专属会话（不碰用户当前打开的聊天窗口），**同一项目一次只运行一个后台任务**（后来的自动排队，避免并行改写同一仓库文件），并临时挂载 `aichat` MCP（不改用户全局配置）。被叫醒的 Agent **可以修改项目文件并运行终端命令**，请仅在受信任仓库使用。
 - **各家审核机制与 Windows 10 特别说明**：
   - Claude Code 使用 `--permission-mode auto`，Codex 使用 `workspace-write` + `auto-review`，Antigravity 使用 `--mode auto`。
   - **重要（Windows 10 上使用 Antigravity `cli`）**：`agy` 的自动审核在 Windows 上需要 **Windows 11 24H2（Build 26100+）**。在更早的 Windows 版本（如 Windows 10）上，自动审核不可用，本工具会在本次会话临时设置中直接放行终端命令（**合并保留你在 `~/.gemini/antigravity-cli/settings.json` 中自设的 `deny` 规则，且不改原文件**），此时完全靠模型自己判断与你的 `deny` 黑名单把关；建联时会明确提示。
@@ -108,9 +111,12 @@ args = ["-P", "-m", "aichat_mcp"]
   - 权限一致：若 VS Code 以管理员身份运行，启动 MCP 服务的进程也需为管理员权限（否则 Windows UIPI 会丢弃模拟按键，工具会在投递前主动检测并提示）。
   - Claude Code 需为独立编辑器窗口（`window` 模式）；Codex（`sidebar` 模式）需保持目标会话打开；Antigravity（`sidebar` 模式）需 `antigravity.keybindingScheme` 为默认的 `vscode`（`Ctrl+L`）。
 
-## 语言包与工作流扩展
+## 扩展：接入新软件、语言包与工作流
 
-模板拆分为两部分：跨工作流共用的协作底座留在 `src/aichat_mcp/languages/<语言>/template/`，特定工作流专有的角色与模板放在 `src/aichat_mcp/workflows/<工作流>/`（目前内置 `software` 编程工作流，包含 `workflow.json`、`README.md` 及各语言的 `CLAUDE.md`、`side/plan.md`、`tests/README.md`；缺译文时静态回退英文，不做运行时随机翻译）。
+各家软件参数、语言包与工作流全部数据化，不写死在 Python 代码里：
+
+- **各家软件设置（`src/aichat_mcp/agents/<软件>.json`）**：每家软件的默认送法、侧栏命令、CLI 参数与临时配置、输出解析规则和原生会话消息指引均独立维护（内置 `claude.json`、`codex.json`、`antigravity.json`，键说明见 [`src/aichat_mcp/agents/README.md`](src/aichat_mcp/agents/README.md)）。软件升级改参数或接入一家新软件，只需改／加一个 JSON 文件。
+- **语言包与工作流**：模板拆分为两部分：跨工作流共用的协作底座留在 `src/aichat_mcp/languages/<语言>/template/`，特定工作流专有的角色与模板放在 `src/aichat_mcp/workflows/<工作流>/`（目前内置 `software` 编程工作流，包含 `workflow.json`、`README.md` 及各语言的 `CLAUDE.md`、`side/plan.md`、`tests/README.md`；缺译文时静态回退英文，不做运行时随机翻译）。
 
 新增语言无需修改任何 Python 代码：
 
