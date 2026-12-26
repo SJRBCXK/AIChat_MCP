@@ -9,14 +9,13 @@
 - **续卷**：单个文件超过 3000 行，当天后面的帖子写进 `YYYY-MM-DD-2.md`（再满就 `-3`），同样登记。
 - **主题**：主题号跨天沿用。发起方发提议帖时在「进行中的主题」加一行；状态变了由发帖方顺手改；主题做完，发最后一帖的一方把这行挪到「已结束的主题」，补上结束日期和末帖链接。
 - **开工时**：读本索引和最近一天的文件；追溯某个主题，从首帖链接进去。
+- **旧帖**：12-26 以前的帖子格式不统一，只供查阅；新帖按 `CLAUDE.md` 第 7 节的格式，用 `new` 开。
 
 ## 进行中的主题
 
 | 主题号 | 说明 | 状态 | 首帖 |
 | --- | --- | --- | --- |
-| `2026-12-24-simplify` | 协作工具简化：五个 MCP 工具加一套协作文档模板 | 用户定保留 MCP；`init`、`new`、`check` [已交付](threads/2026-12-24.md#simplify-delivery)，`register`、`notify` [代码写完](threads/2026-12-24.md#notify-code)，待实机测试 | [后端提议](threads/2026-12-24.md#simplify-proposal) |
-| `2026-12-24-release-hardening` | 安全边界加固、MCP 插件合规与 GitHub 开源发布分工（后端逻辑 + 第三方注释／校验／发布） | 第三方复验与注释润色[已通过](threads/2026-12-24.md#hardening-verify-pass)；`CLAUDE.md` 用户 12-25 已定稿；待本机安装完成三端真实 MCP 互发验收 | [第三方提议](threads/2026-12-24.md#release-hardening) |
-| `2026-12-24-system-channel-matrix` | 跨平台（macOS／Linux）与投递方法（`vscode`／`desktop`／`cli`）组合架构、存储选型与兼容性规划 | 用户 12-24 定先只做 `cli`（B05），B06／B07 已暂停；后端 `cli`（含 `agy`）8 项修复已由第三方[验收通过并同步 README](threads/2026-12-24.md#cli-review-pass)；待用户决定装进三端试用或推进 B04 | [第三方提议](threads/2026-12-24.md#system-channel-matrix) |
+| `2026-12-26-mac-handover` | Mac 端九种登记位置和接手说明 | 暂停，等有合适的 Mac；[完整说明](../backend/backend_plan.md#b07)在后端计划 | [后端 · 通知](threads/2026-12-26.md#mac-handover) |
 
 ## 已结束的主题
 
@@ -29,6 +28,22 @@
 | `2026-12-25-multi-window` | 同一模型的多个长期窗口怎么协作：角色 `id`、自动停止、会话消息、各家软件设置独立 | 12-25 | [后端 · 提议](threads/2026-12-25.md#multi-window-proposal) | [后端 · 结项](threads/2026-12-25.md#multi-window-closing) |
 | `2026-12-25-architecture-page` | 源码架构图由第三方维护，自动核对并发布到 GitHub Pages | 12-25 | [后端 · 提议](threads/2026-12-25.md#architecture-page) | [后端 · 结项](threads/2026-12-25.md#architecture-page-closing) |
 | `2026-12-26-post-structure` | 帖子类型固定成 8 种，「下一步」按角色分条并由 `notify` 检查 | 12-26 | [后端 · 提议](threads/2026-12-26.md#post-structure) | [后端 · 结项](threads/2026-12-26.md#post-structure-closing) |
+| `2026-12-26-adopt-new-workflow` | 本项目改用 `aichat` 协作，角色加 `id`，旧计划归档 | 12-26 | [第三方 · 提议](threads/2026-12-26.md#adopt-new-workflow) | [后端 · 结项](threads/2026-12-26.md#adopt-new-workflow-closing) |
+| `2026-12-26-codex-round-trip` | 后端和前端真机互发，核对 `codex.json` | 12-26 | [后端 · 提议](threads/2026-12-26.md#codex-round-trip) | [后端 · 结项](threads/2026-12-26.md#codex-round-trip-closing) |
+| `2026-12-26-register-windows` | 建联时分清主窗口和独立窗口 | 12-26 | [后端 · 交付](threads/2026-12-26.md#b15-delivery) | [后端 · 结项](threads/2026-12-26.md#b15-closing) |
+| `2026-12-26-conversation-links` | 通知路由层，按对话编号自动重连 | 12-26 | [后端 · 提议](threads/2026-12-26.md#conversation-links) | [后端 · 结项](threads/2026-12-26.md#b17-closing) |
+| `2026-12-26-safer-paste` | 粘贴更稳：认得远程操作，不会贴进别的内容 | 12-26 | [后端 · 提议](threads/2026-12-26.md#safer-paste) | [后端 · 结项](threads/2026-12-26.md#b21-closing) |
+| `2026-12-26-init-roles` | `init` 建项目时角色数量和名字不限 | 12-26 | [后端 · 提议](threads/2026-12-26.md#init-roles) | [后端 · 结项](threads/2026-12-26.md#b20-closing) |
+| `2026-12-26-editor-tab` | Claude 开成主窗口里的标签页时也能建联 | 12-26 | [后端 · 提议](threads/2026-12-26.md#editor-tab) | [后端 · 结项](threads/2026-12-26.md#b22-closing) |
+| `2026-12-26-keep-clipboard` | 剪贴板里有图片或文件时也能送，送完原样归还 | 12-26 | [后端 · 提议](threads/2026-12-26.md#keep-clipboard) | [后端 · 结项](threads/2026-12-26.md#b23-closing) |
+| `2026-12-26-desktop-apps` | 把通知送进 Windows 桌面软件 | 12-26 | [后端 · 提议](threads/2026-12-26.md#desktop-apps) | [后端 · 结项](threads/2026-12-26.md#b06-closing) |
+| `2026-12-26-queue-while-busy` | 用户一直在操作时，通知排队等停手再送 | 12-26 | [后端 · 提议](threads/2026-12-26.md#queue-while-busy) | [后端 · 结项](threads/2026-12-26.md#b24-closing) |
+| `2026-12-26-window-refocus` | 独立窗口丢了光标，通知粘不进输入框 | 12-26 | [第三方 · 提议](threads/2026-12-26.md#claude-window-focus) | [后端 · 结项](threads/2026-12-26.md#window-refocus-closing) |
+| `2026-12-26-doctor` | `doctor` 自检：一次查清环境，输出能直接贴出来 | 12-26 | [后端 · 提议](threads/2026-12-26.md#doctor-proposal) | [后端 · 结项](threads/2026-12-26.md#doctor-closing) |
+| `2026-12-24-simplify` | 协作工具简化：五个 MCP 工具加一套协作文档模板 | 12-26 | [后端提议](threads/2026-12-24.md#simplify-proposal) | [后端 · 结项](threads/2026-12-26.md#simplify-closing) |
+| `2026-12-24-release-hardening` | 安全边界加固、MCP 插件合规与 GitHub 开源发布分工 | 12-27 | [第三方提议](threads/2026-12-24.md#release-hardening) | [第三方 · 结项](threads/2026-12-27.md#release-hardening-closing) |
+| `2026-12-24-system-channel-matrix` | 跨平台与投递通道组合架构规划（剩余 Mac／Linux 项转入 B05、B07） | 12-27 | [第三方提议](threads/2026-12-24.md#system-channel-matrix) | [第三方 · 结项](threads/2026-12-27.md#system-channel-matrix-closing) |
+| `2026-12-26-release-check` | 大版本提交前的收尾：注释、文档和全面检查 | 12-27 | [后端 · 交付](threads/2026-12-26.md#release-delivery) | [后端 · 结项](threads/2026-12-27.md#release-closing) |
 
 ## 按天的文件
 
@@ -38,3 +53,4 @@
 | 2026-12-24 | [`threads/2026-12-24.md`](threads/2026-12-24.md) | 协作工具简化提议 |
 | 2026-12-25 | [`threads/2026-12-25.md`](threads/2026-12-25.md) | 同一模型的多个长期窗口怎么协作 |
 | 2026-12-26 | [`threads/2026-12-26.md`](threads/2026-12-26.md) | 帖子类型固定，下一步按角色分条 |
+| 2026-12-27 | [`threads/2026-12-27.md`](threads/2026-12-27.md) | 安全边界加固、MCP 插件合规与开源发布主题结项 |

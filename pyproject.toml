@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aichat-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "多个 Agent 靠 Markdown 往来帖协作的 MCP 工具"
 readme = "README.md"
 license = "MIT"
@@ -42,7 +42,7 @@ test = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-aichat_mcp = ["agents/*", "languages/**/*", "workflows/**/*"]
+aichat_mcp = ["agents/*", "hosts/*", "languages/**/*", "workflows/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

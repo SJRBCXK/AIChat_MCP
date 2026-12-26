@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AIChat_MCP 源码架构图</title>
-<meta name="claude:search" content="AIChat_MCP 的 src 源码架构图，也可以叫模块依赖图或调用关系图。一张大图按层画出 15 个 Python 模块和主要方法，点一个 MCP 工具就高亮它经过的模块、方法和连线，并列出步骤；另有一张后台命令行送信的时序图。白底、钴蓝标题条。">
+<meta name="claude:search" content="AIChat_MCP 的 src 源码架构图，也可以叫模块依赖图或调用关系图。一张大图按层画出 22 个 Python 模块和主要方法，点一个 MCP 工具就高亮它经过的模块、方法和连线，并列出步骤；另有一张后台命令行送信的时序图。白底、钴蓝标题条。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#eef0fa);--mute:light-dark(#555c70,#a3abc6);--zone:light-dark(#eef2ff,#141a31);--box:light-dark(#fff,#0f1428);--line:light-dark(#7d86a3,#6c769b);--co:#1240e0;--hot:light-dark(#1240e0,#8fa8ff);--red:light-dark(#c42020,#ff8d85)}
@@ -48,7 +48,7 @@ code{font:.92em "JetBrains Mono",Consolas,monospace;overflow-wrap:anywhere;color
 <body>
 <header>
 <h1>AIChat_MCP 源码架构图</h1>
-<p>六个工具都从 server.py 进来，它只管参数和回话，真正的活在下面各模块里。src/aichat_mcp 共 15 个模块、约 2700 行，按 2026-12-26 的代码画。</p>
+<p>七个工具都从 server.py 进来，它只管参数和回话，真正的活在下面各模块里。src/aichat_mcp 共 22 个模块、约 4200 行，按 2026-12-26 的代码画。</p>
 </header>
 <section>
 <div id="tools" role="group" aria-label="选一个工具，看它经过哪些模块"></div>
@@ -72,24 +72,31 @@ const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"]/g,c=>({'
 const X=[0,268,536,804,1072], W=204, R2=304, ROW=34, HEAD=60;
 // 模块：列、行、说明、[方法, 一句话]
 const M={
- scaffold:{c:0,r:2,t:'init：搭文档',m:[['init_project','选语言、合并角色'],['default_roles','读 workflow.json'],['_templates','四层模板叠在一起'],['_build','生成全部文件内容'],['_fill','填模板里的占位'],['missing_rows','新角色还要手工补哪几行']]},
- progress:{c:1,r:2,t:'生成进度表',m:[['refresh','刷新，失败只回原因'],['_page','拼出整页'],['_read_plan','读一份计划的主表'],['_topics','还开着的主题']]},
+ scaffold:{c:0,r:2,t:'init：搭文档',m:[['init_project','选语言、按角色列表搭骨架'],['default_roles','读 workflow.json 默认角色'],['_new_role','校验并生成一方的角色'],['_templates','四层模板叠在一起'],['_build','生成全部文件内容'],['_fill','填占位与按角色重复行'],['missing_rows','新角色还要手工补哪几行'],['in_current_language','取当前语言的词句']]},
+ progress:{c:1,r:2,t:'生成进度表',m:[['refresh','刷新，失败只回原因'],['_page','拼出整页（含暂停一栏）'],['_read_plan','读一份计划的主表'],['_topics','还开着的主题']]},
+ doctor:{c:1,r:2,dy:224,t:'doctor：只读自检，不泄隐私',m:[['main','终端入口，免装 mcp 也能跑'],['report','逐段自检，出错隔离只写类型'],['_tool','版本、安装方式与代码/JSON 新旧'],['_system','系统、语言、锁屏与可达性'],['_host','窗口、版本、权限与 Mac 包'],['_app','命令行、插件、对话目录与链接'],['_caller','客户端、启动链与对话识别'],['_roles','登记与卡住项，严格零写入']]},
  records:{c:2,r:2,t:'new：开帖、记录、计划',m:[['new_post','在当天末尾开一帖'],['new_log','追加一节执行记录'],['new_plan_item','主表加一行、留详情'],['post_types','列出 8 种类型，给 new 说明用'],['_type','统一帖子类型，别的拒绝'],['_day_file','找当天文件，满了续卷'],['_with_rows','登记到索引表'],['split_row','拆表格的一行']]},
- delivery:{c:3,r:2,t:'notify：检查后选送法',m:[['notify','查帖子、下一步、地址、编号'],['_can_chat','能不能直接发会话消息']]},
- rounds:{c:4,r:2,t:'防止停不下来',m:[['user_spoke','核对编号，该停就拦'],['record','记下编号和次数'],['mark','通知首尾的编号'],['stop','写下叫停时间'],['is_stopped','这条通知叫停了吗']]},
- data:{c:0,r:3,d:1,n:'随包数据',t:'加一种就加一个文件',m:[['agents/','一家软件一个 JSON'],['languages/','messages、words、共用模板'],['workflows/software/','编程的角色和专有模板']]},
- apps:{c:0,r:3,dy:200,t:'各家软件的设置，按键取',m:[['setting','取一项，如 cli.program'],['wording','告诉 Agent 怎么发消息'],['fill','填启动参数里的占位'],['merge','合上用户自己的规则']]},
- posts:{c:1,r:3,t:'check：读帖子',m:[['check','别人发的、没看过的'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['asks','「下一步」有没有点名谁'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
- vscode:{c:2,r:3,t:'粘贴到 VS Code 聊天框',m:[['deliver','等用户停手再开始'],['_paste','切窗口、粘贴'],['_run_command','借命令面板找侧栏'],['_check_and_send','核对一致才回车'],['_read_back','全选复制读回来'],['_press','确认窗口没变再按键'],['_BorrowedClipboard','借用并还原剪贴板']]},
- addresses:{c:3,r:3,t:'register：回信地址',m:[['register','登记窗口或命令行'],['load_addresses','读全部地址'],['locate','找到还开着的窗口'],['save_session','记下专用会话编号'],['in_project','标题是不是这个项目']]},
- cli:{c:4,r:3,t:'后台跑对方的命令行',m:[['find','找到命令行程序'],['deliver','写任务、马上返回'],['_launch','启动独立后台进程'],['run','后台进程：做完接着做下一个'],['_work','跑命令行、管超时'],['_command','拼三家各自的命令'],['_read_log','从输出里读结果'],['_kill','连子进程一起结束'],['status','给 check 看进展'],['active','哪些还在跑']]},
+ delivery:{c:3,r:2,t:'notify：校验并拼通知',m:[['notify','查帖子、下一步、编号、次数']]},
+ router:{c:3,r:2,dy:122,t:'按位置和双方关系挑通道',m:[['pick','直接发或走登记通道'],['channel_of','按登记的位置查通道'],['Channel','一条通道的约定'],['Send','通道送法接口']]},
+ rounds:{c:4,r:2,t:'防止停不下来',m:[['user_spoke','核对编号，该停就拦'],['check_limit','查自动通知有没有满上限'],['restart','用户开口时立刻清零计数'],['record','记下编号和次数'],['mark','通知首尾的编号'],['stop','写下叫停时间'],['waiting_for_user','叫停后是否还在等用户开口'],['is_stopped','这条通知叫停了吗']]},
+ native:{c:4,r:2,dy:360,t:'会话消息通道：同软件直发',m:[['available','同软件有会话名且非云端对话'],['send','写好通知让 Agent 自己发'],['registered','建联后的会话消息提示']]},
+ data:{c:0,r:3,d:1,n:'随包数据',t:'加一种就加一个文件',m:[['agents/','一家软件一个 JSON'],['hosts/','一种窗口宿主一个 JSON'],['languages/','messages、words、共用模板'],['workflows/software/','编程的角色和专有模板']]},
+ apps:{c:0,r:3,dy:224,t:'各家软件的设置，按键取',m:[['setting','取一项，如 cli.program'],['wording','告诉 Agent 怎么发消息'],['fill','填启动参数里的占位'],['merge','合上用户自己的规则']]},
+ posts:{c:1,r:3,t:'check：读帖子',m:[['check','别人发的、没看过的'],['has_read','对方用 check 看过这篇没有'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['asks','「下一步」有没有点名谁'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
+ hosts:{c:1,r:3,dy:360,t:'窗口宿主的设置',m:[['setting','取窗口识别和标题规则'],['name','提示里给人看的名字'],['names','列出全部宿主'],['bundles','Mac 软件包名'],['extensions','插件安装目录规则'],['shows','标题里有没有这个项目'],['names_project','标题里带不带项目名'],['runs','按路径规则判断程序归属'],['launcher','从启动链认出宿主软件'],['heading','取当前标签或对话名，首页为空']]},
+ chatbox:{c:2,r:3,t:'chatbox 通道：粘贴进聊天框',m:[['send','查对话和窗口后粘贴、记次数'],['registered','建联后的窗口与重连提示'],['put_away','桌面窗口是不是收进托盘'],['_bring_out','用户停手后再用链接叫出'],['_deliver','等用户停手再开始，忙抛 Busy'],['_paste','切窗口、探空输入框再粘贴'],['_open_conversation','按需先 leave 再开链接切回并聚焦'],['_run_command','借命令面板找输入框'],['_check_and_send','最多核对 5 次，一致才回车'],['_read_back','读回核对，空框按左防采纳建议'],['_press','确认窗口没变再按键'],['_BorrowedClipboard','内存备份、识别远程写回并归还']]},
+ waiting:{c:2,r:3,dy:504,t:'忙时转后台排队（最长 30 分）',m:[['ahead','查同一方有无排队、防重复'],['add','加锁防重、入队启本进程线程'],['status','给 check 汇报排队与最终结果'],['active','哪些角色还有排队通知'],['_Turn','管空闲/有字/不可还剪贴板退避'],['_work','后台线程轮询：查叫停/锁屏/已读'],['_send','重查地址和上限后再投递'],['_start','在本进程开守护线程，随软件退出']]},
+ addresses:{c:3,r:3,t:'register：回信地址',m:[['register','登记位置、窗口、标题和对话号'],['_place_here','按启动链挑本软件的位置'],['_from_url','核对 chat_url 并要求带标题'],['_explain_relayed','按名查不到唯一会话时说原因'],['load_addresses','读全部地址'],['locate','找回窗口并刷新缓存'],['seek','只找窗口不改登记，给自检用'],['save_session','记下专用会话编号']]},
+ conversations:{c:3,r:3,dy:370,t:'按对话编号自动重连',m:[['Caller','这次是谁在调用工具'],['current','认出正在调用的对话编号'],['given','软件交过来的原始编号'],['relayed','软件转手没带编号时按名查'],['running','按 chat_name 查正在忙的会话'],['from_url','严格核对网址并提取编号'],['is_from','是不是本软件窗口发起'],['rule','客户端名命中哪条规则'],['folder','设置里写死的对话目录'],['exists','对话还在不在本机'],['link','拼出打开对话的链接']]},
+ cli:{c:4,r:3,t:'background 通道：后台命令行',m:[['find','找到命令行程序'],['search','找命令行并说明来自哪条规则'],['send','写任务、记次数、马上返回'],['registered','建联后的命令行与审核提示'],['run','后台进程入口，交 jobs 轮流做'],['_work','跑命令行、管超时与心跳'],['_command','拼三家各自的命令'],['_read_log','从输出里读结果'],['_kill','连子进程一起结束'],['status','给 check 看进展'],['active','哪些还在跑']]},
+ jobs:{c:4,r:3,dy:468,t:'后台任务公共队列（cli/waiting）',m:[['Queue','存任务、加锁认领、报平安、轮流'],['Job','后台任务记录基类'],['alive','查心跳有没有超时'],['launch','脱离父进程启动后台 worker']]},
  project:{c:0,r:4,w:472,cols:2,t:'底层：角色、读写文件、加锁',m:[['read_roles','读 roles.json，路径越界就拒绝'],['find_role','按名字或 id 找角色'],['auto_stop','自动通知几次就停'],['project_language','项目用哪种语言'],['in_project_language','装饰器：全程用项目语言'],['dump_roles','生成 roles.json 内容'],['read_text','统一编码和换行'],['write_text','先写临时文件再替换'],['write_lock','同一时间只有一个在写'],['state_folder','建 .collab/，不进 Git']]},
  i18n:{c:2,r:4,t:'底层：中英文',m:[['tr','工具说的一句话'],['word','写进文档的词'],['every','所有语言的所有写法'],['pattern','认词用的正则'],['speaking','这次调用用哪种语言'],['find_language','按名字找语言包']]},
- system:{c:3,r:4,t:'桌面操作的接口',m:[['Desktop','窗口、按键、剪贴板'],['UserInput','用户动没动键鼠'],['Window','窗口句柄和标题'],['Interrupted','用户动了，先让开']]},
- win32:{c:4,r:4,t:'接口的 Windows 实现',m:[['Win32Desktop','调系统 API'],['InputWatcher','监听键鼠，只看动没动'],['_open_clipboard','打开剪贴板'],['_is_elevated','对方是否管理员权限']]},
+ system:{c:3,r:4,t:'桌面操作接口与系统表',m:[['current','按当前系统取桌面实现'],['Desktop','窗口/自检/链接/空闲/锁屏/剪贴板'],['Seen','自检看到的顶层窗口摘要'],['UserInput','用户动没动键鼠'],['Window','窗口句柄和标题'],['Interrupted','用户动了，先让开'],['Busy','一直忙，转后台排队'],['InUse','输入框有字，延后再看'],['Unkeepable','剪贴板还不了，换了再试']]},
+ win32:{c:4,r:4,t:'接口的 Windows 实现',m:[['Win32Desktop','窗口、自检、启动链、锁屏、剪贴板'],['InputWatcher','监听键鼠，只看动没动'],['_processes','枚举父子进程防 PID 复用'],['_version','读程序文件里的版本号'],['_reachable','拦 UAC、全屏放映与锁屏'],['_locked','查是否锁屏（锁屏即取消）'],['_open_clipboard','打开剪贴板'],['_check_owner','原程序卡住 0.5 秒就停'],['_refuse_fragile','先看格式名，拦剪切/表格/密码'],['_fill_clipboard','按顺序写回，失败时释放句柄'],['_is_elevated','对方是否管理员权限']]},
 };
 const rowsOf=k=>Math.ceil(M[k].m.length/(M[k].cols||1)), hOf=k=>HEAD+rowsOf(k)*ROW+8;
-const tall=r=>Math.max(...Object.keys(M).filter(k=>M[k].r===r).map(hOf));
+const tall=r=>Math.max(...Object.keys(M).filter(k=>M[k].r===r).map(k=>(M[k].dy||0)+hOf(k)));
 const R3=R2+tall(2)+66, R4=R3+tall(3)+66, R5=R4+tall(4)+58, Y={2:R2,3:R3,4:R4};
 for(const k in M){const b=M[k];b.x=X[b.c];b.y=Y[b.r]+(b.dy||0);b.w=b.w||W;b.h=hOf(k);b.n=b.n||k+'.py'}
 const bot=k=>M[k].y+M[k].h, SY=92, SH=148, SB=SY+SH;
@@ -98,26 +105,62 @@ const E={
  's-scaffold':[[[102,SB],[102,R2]]],
  's-posts':[[[236,SB],[236,R3+30],[268,R3+30]]],
  's-progress':[[[370,SB],[370,R2]],'init、new、notify 后刷新',370,SB+34],
+ 's-doctor':[[[488,SB],[488,M.doctor.y+24],[472,M.doctor.y+24]]],
  's-records':[[[638,SB],[638,R2]]],
  's-delivery':[[[870,SB],[870,R2]]],
- 's-addresses':[[[1026,SB],[1026,R3+30],[1008,R3+30]]],
+ 's-router':[[[1022,SB],[1022,M.router.y+24],[1008,M.router.y+24]]],
+ 's-addresses':[[[1034,SB],[1034,R3+30],[1008,R3+30]]],
+ 's-conversations':[[[1044,SB],[1044,M.conversations.y+24],[1008,M.conversations.y+24]]],
+ 's-native':[[[1054,SB],[1054,M.native.y+24],[1072,M.native.y+24]]],
  's-rounds':[[[1174,SB],[1174,R2]]],
  's-cli':[[[1276,SY+72],[1292,SY+72],[1292,R3+26],[1276,R3+26]]],
- 's-win32':[[[1276,SY+48],[1308,SY+48],[1308,R4+26],[1276,R4+26]]],
+ 's-waiting':[[[508,SB],[508,M.waiting.y+24],[536,M.waiting.y+24]]],
+ 's-system':[[[1276,SY+48],[1308,SY+48],[1308,R4-24],[950,R4-24],[950,R4]]],
  'progress-records':[[[472,R2+26],[536,R2+26]],'拆表格',503,R2+18],
- 'progress-posts':[[[330,bot('progress')],[330,R3]],'查最后一帖',330,R3-86],
+ 'progress-posts':[[[268,R2+160],[248,R2+160],[248,R3+50],[268,R3+50]],'查最后一帖',248,R3-54],
+ 'doctor-hosts':[[[268,M.doctor.y+260],[238,M.doctor.y+260],[238,M.hosts.y+24],[268,M.hosts.y+24]]],
+ 'doctor-addresses':[[[472,M.doctor.y+120],[514,M.doctor.y+120],[514,R3-30],[824,R3-30],[824,R3]]],
+ 'doctor-conversations':[[[472,M.doctor.y+160],[504,M.doctor.y+160],[504,R3-22],[794,R3-22],[794,M.conversations.y+30],[804,M.conversations.y+30]]],
+ 'doctor-chatbox':[[[472,M.doctor.y+200],[494,M.doctor.y+200],[494,R3-12],[590,R3-12],[590,R3]]],
+ 'doctor-cli':[[[472,M.doctor.y+80],[748,M.doctor.y+80],[748,R3-36],[1110,R3-36],[1110,R3]]],
+ 'doctor-waiting':[[[472,M.doctor.y+240],[486,M.doctor.y+240],[486,M.waiting.y+40],[536,M.waiting.y+40]]],
+ 'doctor-rounds':[[[472,M.doctor.y+40],[1016,M.doctor.y+40],[1016,R2+230],[1072,R2+230]]],
+ 'doctor-system':[[[268,M.doctor.y+300],[220,M.doctor.y+300],[220,R4-32],[840,R4-32],[840,R4]]],
  'records-posts':[[[600,bot('records')],[600,R3-42],[430,R3-42],[430,R3]],'查上一帖',512,R3-49],
  'delivery-posts':[[[804,R2+44],[758,R2+44],[758,R3-18],[504,R3-18],[504,R3+30],[472,R3+30]],'找帖、查下一步',650,R3-13],
- 'delivery-vscode':[[[804,R2+82],[784,R2+82],[784,R3+30],[740,R3+30]],'粘贴',784,R2+150],
- 'delivery-addresses':[[[870,bot('delivery')],[870,R3]],'取地址、找窗口',870,R3-58],
  'delivery-rounds':[[[1008,R2+26],[1072,R2+26]],'核对编号',1041,R2+18],
- 'delivery-cli':[[[1008,R2+72],[1050,R2+72],[1050,R3+26],[1072,R3+26]],'cli',1050,R2+170],
+ 'delivery-router':[[[906,bot('delivery')],[906,M.router.y]],'挑通道',906,bot('delivery')+14],
+ 'delivery-waiting':[[[804,R2+88],[752,R2+88],[752,M.waiting.y+24],[740,M.waiting.y+24]],'忙则排队',752,R3-54],
+ 'delivery-addresses':[[[804,R2+72],[780,R2+72],[780,R3-26],[846,R3-26],[846,R3]],'取地址',814,R3-33],
+ 'router-chatbox':[[[804,M.router.y+90],[766,M.router.y+90],[766,R3+30],[740,R3+30]],'chatbox',766,M.router.y+154],
+ 'router-cli':[[[1008,M.router.y+90],[1038,M.router.y+90],[1038,R3+26],[1072,R3+26]],'background',1038,R3-42],
+ 'router-native':[[[1008,M.router.y+154],[1072,M.router.y+154]],'会话消息',1040,M.router.y+146],
+ 'chatbox-addresses':[[[740,R3+112],[804,R3+112]],'找窗口',772,R3+104],
+ 'chatbox-conversations':[[[740,M.conversations.y+54],[804,M.conversations.y+54]],'查存在、拼链接',772,M.conversations.y+46],
+ 'chatbox-hosts':[[[536,M.hosts.y+42],[472,M.hosts.y+42]],'宿主名',504,M.hosts.y+34],
+ 'chatbox-system':[[[740,R3+370],[768,R3+370],[768,R4+26],[804,R4+26]],'链接、按键',768,R4-32],
+ 'waiting-router':[[[740,M.waiting.y+64],[758,M.waiting.y+64],[758,M.router.y+148],[804,M.router.y+148]],'重送通道',758,M.waiting.y+56],
+ 'waiting-jobs':[[[740,M.waiting.y+210],[774,M.waiting.y+210],[774,bot('conversations')+22],[1174,bot('conversations')+22],[1174,bot('jobs')]],'排队/心跳',970,bot('conversations')+15],
+ 'waiting-posts':[[[536,M.waiting.y+90],[494,M.waiting.y+90],[494,R3+70],[472,R3+70]],'看过没',494,M.waiting.y+82],
+ 'waiting-addresses':[[[740,M.waiting.y+120],[760,M.waiting.y+120],[760,R3+240],[804,R3+240]]],
+ 'waiting-rounds':[[[740,M.waiting.y+160],[784,M.waiting.y+160],[784,R4-36],[1294,R4-36],[1294,R2+180],[1276,R2+180]]],
+ 'waiting-system':[[[638,bot('waiting')],[638,R4-18],[880,R4-18],[880,R4]],'空闲/可达',758,R4-24],
+ 'cli-jobs':[[[1174,bot('cli')],[1174,M.jobs.y]],'排队/心跳',1174,bot('cli')+14],
+ 'jobs-rounds':[[[1276,M.jobs.y+60],[1302,M.jobs.y+60],[1302,R2+140],[1276,R2+140]]],
+ 'addresses-conversations':[[[906,bot('addresses')],[906,M.conversations.y]],'取对话编号',906,bot('addresses')+14],
+ 'addresses-hosts':[[[804,R3+180],[780,R3+180],[780,bot('chatbox')+18],[504,bot('chatbox')+18],[504,M.hosts.y+100],[472,M.hosts.y+100]],'认项目标题',638,bot('chatbox')+12],
+ 'conversations-rounds':[[[1008,M.conversations.y+120],[1058,M.conversations.y+120],[1058,R2+180],[1072,R2+180]]],
+ 'conversations-apps':[[[804,M.conversations.y+164],[776,M.conversations.y+164],[776,R4-42],[236,R4-42],[236,M.apps.y+160],[204,M.apps.y+160]]],
+ 'hosts-apps':[[[268,M.hosts.y+42],[204,M.hosts.y+42]]],
+ 'hosts-data':[[[268,M.hosts.y+14],[224,M.hosts.y+14],[224,R3+80],[204,R3+80]]],
  'cli-addresses':[[[1072,R3+112],[1008,R3+112]],'会话编号',1040,R3+104],
- 'cli-rounds':[[[1174,R3],[1174,bot('rounds')]],'叫停了吗',1174,R3-34],
- 'vscode-addresses':[[[740,R3+112],[804,R3+112]],'地址',772,R3+104],
- 'vscode-system':[[[740,R3+170],[772,R3+170],[772,R4+26],[804,R4+26]],'按键、剪贴板',772,R4-70],
- 'addresses-system':[[[906,bot('addresses')],[906,R4]],'列出窗口',906,R4-70],
- 'win32-system':[[[1072,R4+70],[1008,R4+70]],'实现',1040,R4+62],
+ 'cli-rounds':[[[1276,R3+68],[1298,R3+68],[1298,R2+110],[1276,R2+110]],'叫停了吗',1298,R3-20],
+ 'native-addresses':[[[1120,bot('native')],[1120,R3-20],[960,R3-20],[960,R3]]],
+ 'native-rounds':[[[1174,M.native.y],[1174,bot('rounds')]]],
+ 'addresses-system':[[[804,R3+152],[788,R3+152],[788,R4+64],[804,R4+64]],'列出窗口',788,R4+56],
+ 'win32-hosts':[[[1174,bot('win32')],[1174,R4+tall(4)+22],[370,R4+tall(4)+22],[370,bot('hosts')]]],
+ 'system-win32':[[[1008,R4+52],[1072,R4+52]],'Windows',1040,R4+44],
+ 'win32-system':[[[1072,R4+96],[1008,R4+96]],'实现',1040,R4+88],
  'scaffold-data':[[[102,bot('scaffold')],[102,R3]],'读模板',102,R3-26],
  'apps-data':[[[102,M.apps.y],[102,bot('data')]]],
  'project-docs':[[[120,bot('project')],[120,R5]]],
@@ -125,25 +168,28 @@ const E={
 };
 const T={
  init:{d:'给项目搭好协作文档，已有的文件不动',e:['s-scaffold','scaffold-data','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['scaffold.init_project','scaffold.default_roles','scaffold._templates','scaffold._build','scaffold._fill','scaffold.missing_rows','data.languages/','data.workflows/software/','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','posts.read_posts','posts._posts_in','project.*','i18n.*'],
-  s:['`server._repo` 确认项目路径是存在的完整路径。','`scaffold.init_project` 定下语言。新项目用 `default_roles` 读默认角色，再换上你指定的名字和文件夹；已经有 roles.json 就以它为准，给新加的角色补文件。','`_templates` 把模板叠起来，后面的盖过前面的：共用英文、共用本语言、工作流英文、工作流本语言。','`_build` 和 `_fill` 填好占位，得到每个文件的内容。','`project.write_lock` 加锁，只写还不存在的文件。','`progress.refresh` 生成 docs/progress.md；`missing_rows` 说明 CLAUDE.md 和文档地图还要手工补哪几行。']},
+  m:['scaffold.init_project','scaffold.default_roles','scaffold._new_role','scaffold._templates','scaffold._build','scaffold._fill','scaffold.missing_rows','scaffold.in_current_language','data.languages/','data.workflows/software/','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','posts.read_posts','posts._posts_in','project.*','i18n.*'],
+  s:['`server._repo` 确认项目路径是存在的完整路径；传入的 `roles` 先由 `server.NewRole` 严格校验键名。','`scaffold.init_project` 定下语言。新项目按 `roles` 列表用 `_new_role` 逐个校验并生成角色（不传则用 `default_roles` 的默认三方）；已有 roles.json 时再传 `roles` 会报错，不传则以它为准给新加的角色补文件。','`_templates` 把模板叠起来，后面的盖过前面的：共用英文、共用本语言、工作流英文、工作流本语言。','`_build` 和 `_fill` 填好占位并按角色重复行，得到每个文件的内容。','`project.write_lock` 加锁，只写还不存在的文件。','`progress.refresh` 生成 docs/progress.md；回话先列出实际有哪几方，`missing_rows` 说明 CLAUDE.md 和文档地图还要手工补哪几行。']},
  new:{d:'开一条帖子、执行记录或计划事项，正文留给 Agent 填',e:['s-records','records-posts','s-progress','progress-posts','progress-records','project-docs','project-collab'],
   m:['records.*','posts.read_posts','posts._posts_in','posts.placeholder','progress.refresh','progress._page','progress._read_plan','progress._topics','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
   s:['`server.new` 按类型分给 `new_post`、`new_log` 或 `new_plan_item`。','`new_post` 先用 `_type` 把帖子类型统一成 8 种之一，别的写法直接拒绝；加锁后用 `posts.read_posts` 找到要回复的那一帖，沿用它的主题号。','`_day_file` 找到当天的文件，超过 3000 行就换下一卷。','写好时间、锚点、链接和「待写」占位；`_with_rows` 算好索引要加的行。','全部算完才用 `write_text` 落盘，前面出错就一个字都不写。','返回占位在哪，由 Agent 自己填正文；最后刷新进度表。']},
- check:{d:'列出没看过的帖子、没写完的草稿和后台任务的进展',e:['s-posts','s-cli','project-docs','project-collab'],
-  m:['posts.check','posts.drafts','posts._writer','posts.read_posts','posts._posts_in','posts.placeholder','cli.status','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`posts.read_posts` 读出全部往来帖，`_posts_in` 从 Markdown 里认出标题、作者、主题和下一步。','`posts.check` 对照 .collab/ 里的 seen 文件，挑出别人发的、没看过的，再记成已看；署名是谁由 `_writer` 认。','`posts.drafts` 找出自己开了头、还没填正文的帖子。','`cli.status` 汇总每个角色最近一条后台任务。']},
- register:{d:'登记一方的回信地址',e:['s-addresses','apps-data','addresses-system','s-win32','win32-system','s-cli','project-docs','project-collab'],
-  m:['apps.*','data.agents/','addresses.register','addresses.load_addresses','addresses.in_project','system.Desktop','system.Window','win32.Win32Desktop','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`server._desktop` 看系统：Windows 上给出 `Win32Desktop`，别的系统没有，只能用 cli。','`addresses.register` 确认角色存在、这个软件支持这种送法。','这家软件支持哪些送法，从 `agents/` 里它的 JSON 取。选 cli：不碰窗口，直接登记。','选 window 或 sidebar：列出 VS Code 窗口，用 `in_project` 按标题筛；没有或不止一个就报错，不猜。','存进 .collab/addresses.json；填了 `chat_name` 的，同一款软件的角色可以直接给它发会话消息。']},
- notify:{d:'把一条通知送给对方，只有它会动别的软件',e:['s-delivery','apps-data','delivery-posts','delivery-addresses','delivery-rounds','delivery-vscode','delivery-cli','cli-addresses','cli-rounds','vscode-addresses','vscode-system','addresses-system','win32-system','s-win32','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['apps.*','data.agents/','delivery.*','posts.read_posts','posts._posts_in','posts.asks','addresses.load_addresses','addresses.locate','addresses.save_session','addresses.in_project','rounds.user_spoke','rounds.record','rounds.mark','rounds.is_stopped','vscode.*','cli.find','cli.deliver','cli._launch','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','win32.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`delivery.notify` 确认帖子存在、正文写完了、`posts.asks` 查到「下一步」点名了对方、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','双方是同一款软件、对方登记了会话名：工具只写好通知，由 Agent 用自带的工具发（`_can_chat`）。','对方用 cli：`cli.deliver` 写任务文件、启动后台进程，马上返回。整个项目一次只跑一个，后面的事见下图。','对方用 window 或 sidebar：`addresses.locate` 找到窗口，`vscode.deliver` 等用户停手 3 秒再开始。','`_paste` 切窗口、粘贴；这之前用户动了键鼠，就让开，等 5 秒再来。','`_check_and_send` 全选复制读回来比对，一字不差、并且打开了自动发送，才按回车。','`rounds.record` 记下新编号和次数，最后刷新进度表。cli 是先记再送，免得对方回得太快。']},
- stop:{d:'叫停后台任务和自动往来',e:['s-rounds','s-cli','cli-rounds','project-collab'],
-  m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`cli.active` 看看现在有谁在跑，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台进程每 0.5 秒用 `is_stopped` 看一次，发现叫停就用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},
+ check:{d:'列出没看过的帖子、没写完的草稿和后台任务／排队通知的进展',e:['s-posts','s-cli','s-waiting','cli-jobs','waiting-jobs','project-docs','project-collab'],
+  m:['posts.check','posts.drafts','posts._writer','posts.read_posts','posts._posts_in','posts.placeholder','cli.status','waiting.status','jobs.Queue','jobs.alive','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+  s:['`posts.read_posts` 读出全部往来帖，`_posts_in` 从 Markdown 里认出标题、作者、主题和下一步。','`posts.check` 对照 .collab/ 里的 seen 文件，挑出别人发的、没看过的，再记成已看；署名是谁由 `_writer` 认。','`posts.drafts` 找出自己开了头、还没填正文的帖子。','`cli.status` 汇总每个角色最近一条后台命令行任务；`waiting.status` 列出正在排队的通知，并把发通知方已结束的排队结果汇报一次（受 `mark_read` 控制）。']},
+ register:{d:'登记一方的回信地址',e:['s-addresses','s-conversations','s-router','s-native','s-system','apps-data','hosts-data','hosts-apps','addresses-conversations','addresses-hosts','addresses-system','conversations-rounds','conversations-apps','win32-hosts','system-win32','win32-system','router-chatbox','router-cli','project-docs','project-collab'],
+  m:['apps.*','data.agents/','data.hosts/','hosts.*','conversations.Caller','conversations.current','conversations.relayed','conversations.running','conversations.from_url','conversations.is_from','conversations.exists','conversations.link','addresses.register','addresses._place_here','addresses._from_url','addresses._explain_relayed','addresses.load_addresses','router.channel_of','chatbox.registered','cli.registered','native.registered','system.current','system.Desktop','system.Window','win32.Win32Desktop','win32._processes','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+  s:['`system.current` 查系统表：Windows 上导入 `Win32Desktop`，别的系统返回空，只能登记不依赖窗口的位置。','`server._caller` 把 MCP 客户端名字、`meta` 和环境变量交下去；`conversations.is_from`（支持 `client` 通配）确认是不是本软件自己调用，未填 `method` 时由 `addresses._place_here` 经 `win32._processes` 沿父进程链取完整路径，交 `hosts.launcher` 区分 VS Code 与各家桌面版（认不出又不唯一时请用户说，绝不瞎猜）。','获取对话编号分三条路：云端普通对话传 `chat_url` 与 `chat_name`，经 `addresses._from_url` 和 `conversations.from_url` 严格匹配完整网址并提取编号（存盘时清空 `chat_name` 免误走会话消息）；桌面共享 MCP 转发没带编号时由 `conversations.relayed` / `running` 按 `chat_name` 查唯一运行中的本机对话（查不到或重名由 `addresses._explain_relayed` 指引）；其余由 `conversations.current` 按 `made_in` 与 `exists` 校验。','位置写了 `host`：`win32` 按 `hosts/` 里的类名、标题和 `hosts.runs` 路径规则列出窗口，再用 `hosts.shows`（桌面软件不筛项目名）过滤；支持同宿主 `tab`+`window` 时单窗默认 `tab`、多窗请用户指认；需核对标题的位置用 `hosts.heading` 拦截首页并比对 `chat_name`。','存进 .collab/addresses.json（含 `conversation` 与云端对话的 `chat_url`）；最后由 `router.channel_of` 找到对应通道的 `registered` 拼回话，保留了 `chat_name` 再补上 `native.registered`。']},
+ notify:{d:'把一条通知送给对方，只有它会动别的软件',e:['s-delivery','s-system','apps-data','hosts-data','hosts-apps','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','delivery-waiting','router-chatbox','router-cli','router-native','chatbox-addresses','chatbox-conversations','chatbox-hosts','chatbox-system','waiting-router','waiting-jobs','waiting-posts','waiting-addresses','waiting-rounds','waiting-system','cli-jobs','jobs-rounds','addresses-hosts','conversations-apps','cli-addresses','cli-rounds','native-addresses','native-rounds','addresses-system','win32-hosts','system-win32','win32-system','s-progress','progress-posts','progress-records','project-docs','project-collab'],
+  m:['apps.*','data.agents/','data.hosts/','hosts.*','delivery.*','router.*','waiting.*','jobs.*','native.available','native.send','conversations.exists','conversations.link','posts.read_posts','posts._posts_in','posts.asks','posts.has_read','addresses.load_addresses','addresses.locate','addresses.seek','addresses.save_session','rounds.user_spoke','rounds.check_limit','rounds.restart','rounds.record','rounds.mark','rounds.is_stopped','chatbox.send','chatbox.put_away','chatbox._bring_out','chatbox._deliver','chatbox._paste','chatbox._open_conversation','chatbox._run_command','chatbox._check_and_send','chatbox._read_back','chatbox._press','chatbox._BorrowedClipboard','cli.find','cli.search','cli.send','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','win32.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+  s:['`delivery.notify` 确认帖子存在、正文写完了、`posts.asks` 查到「下一步」点名了对方、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','`router.pick` 只挑一次通道：若 `native.available` 成立（双方同软件、对方留有 `chat_name` 且发送方不是 `chat_url` 云端对话）走 `native.send`，否则由 `router.channel_of` 走对方登记的那条，送不了就停下，不偷偷换通道。','走 `cli.send`（后台通道）：先 `cli.find` 确认命令在，再记次数、由 `jobs.Queue` 写任务文件并 `jobs.launch` 启动后台进程，马上返回。后面的事见下图。','走 `chatbox.send`（聊天框通道）：若同一方已有排队通知（`waiting.ahead` 顺带拦截同帖重复通知），直接进 `waiting.add` 不插队；否则前 40 秒当场尝试：先查 `Address.missing`、`addresses.locate`（经 `addresses.seek`）与权限，`_deliver` 等用户停手 5 秒且 `win32._reachable`（全屏/UAC 接着等，锁屏由 `win32._locked` 立刻取消）后备份剪贴板、按需从托盘叫出窗口、切对话（配了 `leave` 时先离开再切回）、探空输入框（空框按 `←` 防采纳灰色建议）再粘贴并最多核对 5 次，最后归还剪贴板并记次数。','若前 40 秒一直忙抛 `system.Busy`，转 `waiting.add`（后台 `cli` 会话不排队直接报错；写入锁内复查防重，用户开口立即 `rounds.restart` 清零）并由 `waiting._start` 在当前 `aichat` 进程内开守护线程最长等 30 分钟（发通知的软件退出即随进程结束）：`_Turn` 无锁无钩子看空闲与光标，停手 5 秒后 `_work` / `_send` 重查叫停、锁屏（立刻取消）、`posts.has_read`（跳过入队后已看过的）、`rounds.check_limit` 与最新地址再投递；遇 `InUse` 等新操作 + 1 分钟（远程 5 分钟兜底，最多 5 次），遇 `Unkeepable` 等剪贴板版本号变化，贴过绝不重试。','发送或入队完毕后刷新进度表。']},
+ stop:{d:'叫停后台任务、排队通知和自动往来',e:['s-rounds','s-cli','s-waiting','cli-jobs','waiting-jobs','cli-rounds','jobs-rounds','project-collab'],
+  m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','waiting.active','waiting._work','jobs.Queue','jobs.alive','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+  s:['`cli.active` 与 `waiting.active` 经 `jobs.Queue` 查看正在跑或排队中的角色，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台 `cli` 与 `waiting` 进程每 0.5 秒用 `is_stopped` 看一次，发现叫停立刻取消排队或用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},
+ doctor:{d:'只读自检环境、软件、窗口与登记，输出可直接贴出去',e:['s-doctor','s-system','doctor-hosts','doctor-addresses','doctor-conversations','doctor-chatbox','doctor-cli','doctor-waiting','doctor-rounds','doctor-system','apps-data','hosts-data','hosts-apps','cli-jobs','waiting-jobs','win32-hosts','system-win32','win32-system','project-docs','project-collab'],
+  m:['doctor.*','apps.*','data.*','hosts.*','conversations.Caller','conversations.current','conversations.given','conversations.relayed','conversations.rule','conversations.folder','conversations.exists','addresses.load_addresses','addresses.seek','chatbox.put_away','cli.search','cli.unreviewed','native.available','router.Channel','rounds.check_limit','rounds.waiting_for_user','jobs.Queue','jobs.alive','system.current','system.Desktop','system.Seen','system.Window','win32.Win32Desktop','win32._processes','win32._version','win32._reachable','win32._locked','win32._is_elevated','project.read_roles','project.project_language','project.read_text','i18n.*'],
+  s:['MCP 工具 `doctor`（标为纯只读）与终端 `python -P -m aichat_mcp doctor [项目目录]` 共用 `doctor.report`；终端入口在 `__main__.py` 直接分支，不装 `mcp` 也能独立运行。','分段自检且每项异常隔离（只写错误类型和 JSON 行号，绝不透传可能含路径或标题的错误原文）：`_tool` 检查版本、源码/安装来源以及 `.py`/`.json` 是否新于进程启动时间；`_system` 检查系统、语言、锁屏与桌面可达性。','`_host` 在 Windows 上经 `Desktop.inspect` + `win32._version` 查窗口计数、版本号、管理员权限与失配原因（托盘/类名/标题），在 Mac 上读 `.app/Contents/Info.plist`；`_app` 经 `cli.search`、`conversations.folder`、`hosts.extensions` 与协议处理器检查各家 CLI、插件、对话目录与链接。','仅 MCP 调用时跑 `_caller`：命中已知规则只写规则名，未认出才单行截断写出原文并附隐私提醒（`meta` 只列键名）；启动链只写匹配宿主名或进程文件名；核对是否命中 `relayed` / `made_in` / 后台会话。','传了项目目录时跑 `_roles`：用只读的 `addresses.seek` 和 `chatbox.put_away` 检查各角色（匿名写成「角色 1」），并检查上限、叫停、超 10 秒残留 `write.lock` 和近 24 小时中断任务；全程不调用 `state_folder` 和 `write_lock`，严格零写入。']},
 };
-const pills={init:[34,136],check:[178,116],new:[580,116],notify:[812,116],register:[958,136],stop:[1116,116]};
+const pills={init:[34,126],check:[178,116],doctor:[380,124],new:[580,116],notify:[812,116],register:[958,136],stop:[1116,116]};
 const txt=(x,y,s,c='',a='')=>`<text x="${x}" y="${y}" class="${c}"${a?` text-anchor="${a}"`:''}>${esc(s)}</text>`;
 const box=(k,b)=>{const cw=b.w/(b.cols||1),n=rowsOf(k);
  return `<g class="box${b.d?' data':''}" data-k="${k}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="5"/><rect class="top" x="${b.x+1.5}" y="${b.y+1.5}" width="${b.w-3}" height="48" rx="4"/>${txt(b.x+12,b.y+22,b.n,b.d?'':'h')}${txt(b.x+12,b.y+40,b.t,'g')}`+
@@ -155,27 +201,27 @@ const inner=(x,y,list,gap)=>list.map(([f,g],i)=>txt(x+i*gap,y,f,'m')+txt(x+i*gap
 $('map').setAttribute('viewBox',`-4 -4 1322 ${R5+124}`);
 $('map').innerHTML=`<defs>${[['ar','line',8],['ah','hot',11]].map(([i,c,z])=>`<marker id="${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${z}" markerHeight="${z}" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--${c})"/></marker>`).join('')}</defs>`+
  `<g class="box" data-k="caller"><rect x="0" y="0" width="740" height="52" rx="5"/>${txt(12,22,'Agent 的软件')}${txt(12,40,'Claude、Codex、Antigravity 启动它，走标准输入输出，不开网络端口','g')}</g>`+
- `<g class="box" data-k="term"><rect x="804" y="0" width="472" height="52" rx="5"/>${txt(816,22,'用户的终端')}${txt(816,40,'python -P -m aichat_mcp stop 或 progress','g')}</g>`+
+ `<g class="box" data-k="term"><rect x="804" y="0" width="472" height="52" rx="5"/>${txt(816,22,'用户的终端')}${txt(816,40,'python -P -m aichat_mcp doctor、stop 或 progress','g')}</g>`+
  [[370,'调用工具','caller'],[1040,'直接执行','term']].map(([x,l,k])=>`<g class="e" data-k="${k}"><path d="M${x} 52L${x} ${SY}" marker-end="url(#ar)"/>${txt(x,77,l,'lb','middle')}</g>`).join('')+
  Object.keys(E).map(edge).join('')+
- wide('server',0,SY,1276,SH,'server.py',txt(118,SY+23,'只管参数、回话和报错，不做业务','g')+inner(12,SY+52,[['main','入口：起服务或执行终端命令'],['create_server','注册六个工具和安全标注'],['_explain_errors','把报错讲给 Agent 听'],['_repo','检查项目路径'],['_desktop','Windows 才有桌面操作']],248))+
+ wide('server',0,SY,1276,SH,'server.py',txt(118,SY+23,'只管参数、回话和报错，不做业务','g')+inner(12,SY+52,[['main','入口：起服务或终端命令'],['create_server','注册七个工具和安全标注'],['_list_places','按设置列出能登记的位置'],['_caller','取出 MCP 调用方信息'],['_explain_errors','把报错讲给 Agent 听'],['_repo','检查项目路径']],208))+
  Object.entries(pills).map(([k,[x,w]])=>`<g class="pill" data-p="${k}"><rect x="${x}" y="${SY+92}" width="${w}" height="38" rx="4"/>${txt(x+w/2,SY+116,k,'m','middle')}</g>`).join('')+
  Object.entries(M).map(([k,b])=>box(k,b)).join('')+
  `<g class="box data" data-k="docs"><rect x="0" y="${R5}" width="372" height="112" rx="5"/>${txt(12,R5+23,'项目的 docs/，进 Git')}${txt(12,R5+48,'collab/roles.json、collab/threads/ 往来帖','g')}${txt(12,R5+68,'各方的计划和执行记录','g')}${txt(12,R5+88,'progress.md 进度表','g')}</g>`+
- `<g class="box data" data-k="collab"><rect x="404" y="${R5}" width="872" height="112" rx="5"/>${txt(416,R5+23,'项目的 .collab/，只在本机，不进 Git')}${[['addresses.json','回信地址'],['rounds.json','编号、次数、叫停时间'],['seen-id.json','看过哪些帖子'],['write.lock','写文件的锁'],['cli/','后台任务和输出日志']].map(([f,g],i)=>txt(416+i*170,R5+58,f,'m')+txt(416+i*170,R5+76,g,'g')).join('')}</g>`+
+ `<g class="box data" data-k="collab"><rect x="404" y="${R5}" width="872" height="112" rx="5"/>${txt(416,R5+23,'项目的 .collab/，只在本机，不进 Git')}${[['addresses.json','回信地址'],['rounds.json','编号、次数、叫停时间'],['seen-id.json','看过哪些帖子'],['write.lock','写文件的锁'],['cli/、waiting/','后台任务与排队通知']].map(([f,g],i)=>txt(416+i*170,R5+58,f,'m')+txt(416+i*170,R5+76,g,'g')).join('')}</g>`+
  Object.keys(E).map(label).join('');
 const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
 const pick=t=>{
  const svg=$('map'),sel=T[t];svg.classList.toggle('sel',!!sel);
  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
- const hit=new Set(['server','caller']);if(t==='stop')hit.add('term');
+ const hit=new Set(['server','caller']);if(t==='stop'||t==='doctor')hit.add('term');
  if(sel){sel.e.forEach(e=>{const [,to]=e.split('-');if(to)hit.add(to)});sel.m.forEach(m=>hit.add(m.split('.')[0]))}
  const has=m=>sel&&(sel.m.includes(m)||sel.m.includes(m.split('.')[0]+'.*'));
  svg.querySelectorAll('[data-k]').forEach(g=>g.classList.toggle('on',!!sel&&hit.has(g.dataset.k)));
  svg.querySelectorAll('[data-m]').forEach(g=>g.classList.toggle('on',!!has(g.dataset.m)));
  svg.querySelectorAll('[data-e]').forEach(g=>g.classList.toggle('on',!!sel&&sel.e.includes(g.dataset.e)));
  svg.querySelectorAll('[data-p]').forEach(g=>g.classList.toggle('on',g.dataset.p===t));
- $('steps').innerHTML=sel?`<h2>${t}：${esc(sel.d)}</h2><ol>${sel.s.map(s=>`<li>${md(s)}</li>`).join('')}</ol>`:`<h2>六个工具各做什么</h2><ul>${Object.entries(T).map(([k,v])=>`<li><code>${k}</code>：${esc(v.d)}</li>`).join('')}</ul>`;
+ $('steps').innerHTML=sel?`<h2>${t}：${esc(sel.d)}</h2><ol>${sel.s.map(s=>`<li>${md(s)}</li>`).join('')}</ol>`:`<h2>七个工具各做什么</h2><ul>${Object.entries(T).map(([k,v])=>`<li><code>${k}</code>：${esc(v.d)}</li>`).join('')}</ul>`;
 };
 $('tools').innerHTML=[['all','全部'],...Object.keys(T).map(k=>[k,k])].map(([k,n])=>`<button id="t-${k}" data-t="${k}" aria-pressed="false">${n}</button>`).join('');
 $('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.t)});
@@ -183,8 +229,8 @@ $('map').addEventListener('click',e=>{const p=e.target.closest('[data-p]');if(p)
 pick('all');
 // 时序图
 const L=[120,430,740,1050],S=[
- [0,1,'cli.deliver 写任务文件，状态「排队」'],[0,2,'cli._launch 启动后台进程，notify 随即返回'],
- [2,1,'cli._run 等前面的任务都做完，改成「处理中」'],[2,3,'cli._work 启动命令行，通知文字从标准输入送进去'],
+ [0,1,'cli.send 经 jobs.Queue 写任务文件，状态「排队」'],[0,2,'jobs.launch 启动后台进程，notify 随即返回'],
+ [2,1,'cli.run 等前面的任务都做完，改成「处理中」'],[2,3,'cli._work 启动命令行，通知文字从标准输入送进去'],
  [3,1,'运行输出写进同名 .log；它自己也能用 aichat 工具回帖'],[2,1,'每 0.5 秒：刷新心跳，查有没有叫停'],
  [2,1,'_read_log 读结果，存会话编号，写下成败'],
  [2,1,'cli.run 看后面还有没有排队的，有就接着做'],

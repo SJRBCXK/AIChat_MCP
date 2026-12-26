@@ -1,0 +1,10 @@
+{
+  "name": "Antigravity",
+  "windows": {
+    "win32": {"class": "Chrome_WidgetWin_1", "title": "", "program": ["Antigravity.exe"]}
+  },
+  "title": {
+    "shows_project": false
+  },
+  "apps": {"darwin": ["Antigravity.app"]}
+}

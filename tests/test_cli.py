@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from aichat_mcp import apps, cli, rounds, server
+from aichat_mcp import apps, cli, jobs, rounds, server
 from aichat_mcp.addresses import load_addresses, register
 from aichat_mcp.delivery import notify
 from aichat_mcp.project import find_role
@@ -154,10 +154,10 @@ def test_stop_ends_running_and_waiting_jobs(project: Path) -> None:
 
 def test_crashed_job_does_not_block_the_next(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(cli, "_launch", lambda path: None)  # 后台进程没起来，或者半路没了
+        patch.setattr(jobs, "launch", lambda *_: None)  # 后台进程没起来，或者半路没了
         notify(project, "第三方", "后端", "export", "第一条", trigger="user")
     (path,) = (project / ".collab/cli").glob("*-*.json")
-    long_ago = time.time() - cli.SILENT - 1
+    long_ago = time.time() - jobs.SILENT - 1
     os.utime(path, (long_ago, long_ago))
     assert "意外退出" in cli.status(project)[0]
     notify(project, "第三方", "后端", "export", "第二条", trigger="user")
@@ -168,47 +168,47 @@ def test_crashed_job_does_not_block_the_next(project: Path, monkeypatch: pytest.
 def test_next_job_does_not_depend_on_who_started_it(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Codex 退出时，会带走它启动的后台进程。排在后面的任务由前一个做完的进程接着做。"""
     with monkeypatch.context() as patch:
-        patch.setattr(cli, "_launch", lambda path: None)
+        patch.setattr(jobs, "launch", lambda *_: None)
         for name in ("后端", "前端", "后端"):
             notify(project, "第三方", name, "export", f"给{name}", trigger="user")
     first, *_ = sorted((project / ".collab/cli").glob("*-*.json"))
-    cli._launch(first)
+    jobs.launch(first, "aichat_mcp.cli")
     wait(lambda: finished(project))
     assert [f"你是{name}" in text for name, (_, text) in zip(("后端", "前端", "后端"), calls(project))] == [True] * 3
 
 
 def test_only_one_job_runs_even_if_a_later_one_started_first(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(cli, "_launch", lambda path: None)
+        patch.setattr(jobs, "launch", lambda *_: None)
         for text in ("SLOW", "没人管的", "后来的"):
             notify(project, "第三方", "后端", "export", text, trigger="user")
     slow, orphan, later = sorted((project / ".collab/cli").glob("*-*.json"))
-    long_ago = time.time() - cli.SILENT - 1
+    long_ago = time.time() - jobs.SILENT - 1
     os.utime(orphan, (long_ago, long_ago))
     # 后来的已经在跑，前面的被接手时也要等它
-    cli._save(slow, replace(cli._load(slow), state=cli.DONE))
-    cli._save(later, replace(cli._load(later), state=cli.RUNNING))
-    cli._launch(orphan)
+    cli.QUEUE.save(slow, replace(cli.QUEUE.load(slow), state=jobs.DONE))
+    cli.QUEUE.save(later, replace(cli.QUEUE.load(later), state=jobs.RUNNING))
+    jobs.launch(orphan, "aichat_mcp.cli")
     time.sleep(1.5)
-    assert calls(project) == [] and cli._load(orphan).state == cli.WAITING
-    cli._save(later, replace(cli._load(later), state=cli.DONE))
+    assert calls(project) == [] and cli.QUEUE.load(orphan).state == jobs.WAITING
+    cli.QUEUE.save(later, replace(cli.QUEUE.load(later), state=jobs.DONE))
     wait(lambda: finished(project))
     assert ["没人管的" in text for _, text in calls(project)] == [True]
     # 前一个还在跑、会接着做它：显示排队，不是意外退出
-    cli._save(slow, replace(cli._load(slow), state=cli.WAITING))
-    cli._save(orphan, replace(cli._load(orphan), state=cli.WAITING))
+    cli.QUEUE.save(slow, replace(cli.QUEUE.load(slow), state=jobs.WAITING))
+    cli.QUEUE.save(orphan, replace(cli.QUEUE.load(orphan), state=jobs.WAITING))
     os.utime(orphan, (long_ago, long_ago))
-    cli._launch(slow)
+    jobs.launch(slow, "aichat_mcp.cli")
     wait((project / "beat.txt").exists)
-    wait(lambda: cli._alive(orphan), 5)
+    wait(lambda: jobs.alive(orphan), 5)
     rounds.stop(project)
     wait(lambda: finished(project))
-    assert [cli._load(path).state for path in (slow, orphan)] == [cli.STOPPED] * 2
+    assert [cli.QUEUE.load(path).state for path in (slow, orphan)] == [jobs.STOPPED] * 2
 
 
 def test_job_is_cancelled_when_the_role_moves_to_a_window(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(cli, "_launch", lambda path: None)
+        patch.setattr(jobs, "launch", lambda *_: None)
         notify(project, "第三方", "后端", "export", "看下", trigger="user")
     addresses = project / ".collab/addresses.json"
     addresses.write_text(addresses.read_text(encoding="utf-8").replace('"cli"', '"window"'), encoding="utf-8")
@@ -229,6 +229,10 @@ def test_odd_output_and_odd_paths(tmp_path: Path) -> None:
             (['{"type": "thread.started", "thread_id": "T1"}', '{"type": "item.completed", "item": {"type": "agent_message", "text": "好了"}}'],
              ("T1", "好了", False)),
             (['{"type": "turn.failed", "error": "额度用完"}'], ("", "额度用完", True)),
+            # 还没开始就出错时只有这一条，算不算失败看退出码；断线重连也报这种，后面有回话就用回话
+            (['{"type": "error", "message": "模型不可用"}'], ("", "模型不可用", False)),
+            (['{"type": "error", "message": "正在重连 1/5"}', '{"type": "item.completed", "item": {"type": "agent_message", "text": "好了"}}'],
+             ("", "好了", False)),
             (['{"type": "turn.failed", "error": {"message": "额度用完"}}'], ("", "额度用完", True)),
         ],
         "antigravity": [
@@ -263,7 +267,7 @@ def test_user_is_told_when_nothing_reviews_commands(project: Path, monkeypatch: 
 
 
 def test_automatic_notices_stop_at_the_limit(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "_launch", lambda path: None)
+    monkeypatch.setattr(jobs, "launch", lambda *_: None)
     set_auto_stop(project, limit=3)
 
     def relay(times: int) -> None:
@@ -291,7 +295,7 @@ def test_automatic_notices_stop_at_the_limit(project: Path, monkeypatch: pytest.
 
 
 def test_who_started_is_checked(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "_launch", lambda path: None)
+    monkeypatch.setattr(jobs, "launch", lambda *_: None)
     notify(project, "后端", "前端", "export", "开始", trigger="user")
     code = last_code(project)
     text = json.loads(max((project / ".collab/cli").glob("*.json")).read_text(encoding="utf-8"))["text"]
@@ -344,7 +348,7 @@ def test_antigravity_keeps_the_users_own_rules(project: Path, monkeypatch: pytes
 
 
 def test_stop_from_a_terminal(project: Path) -> None:
-    env = os.environ | {"PYTHONPATH": str(cli.SOURCE), "PYTHONIOENCODING": "utf-8"}
+    env = os.environ | {"PYTHONPATH": str(jobs.SOURCE), "PYTHONIOENCODING": "utf-8"}
     command = [sys.executable, "-m", "aichat_mcp", "stop"]
     done = subprocess.run(command, cwd=project, env=env, capture_output=True, encoding="utf-8", timeout=30)
     assert "已叫停" in done.stdout and rounds.is_stopped(project, time.time() - 1), done.stderr

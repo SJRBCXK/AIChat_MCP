@@ -11,6 +11,9 @@
   "index.open": [
     "Open topics"
   ],
+  "init.to_fill": [
+    "To fill in: what this side does"
+  ],
   "log.day_title": [
     "{date} {role} work log"
   ],
@@ -150,8 +153,5 @@
   ],
   "type.reply": [
     "Reply"
-  ],
-  "window.workspace": [
-    "Workspace"
   ]
 }

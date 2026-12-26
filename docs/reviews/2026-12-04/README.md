@@ -6,4 +6,4 @@
 - [后端（Claude）正式回复与本机核查](2026-12-04_collab_mcp_proposal_claude_reply.md)
 - [前端（Codex）正式回复与实测记录](2026-12-04_collab_mcp_proposal_gpt_reply.md)
 
-注：三份历史原件保留原文未改，其中指向原 PlotLib 仓库（如 `CLAUDE.md`、`docs/collab/`、`temp/collab_relay/`）的相对链接反映迁出时的源仓库结构；新项目对应的现行规范请以本仓库根目录 [`CLAUDE.md`](../../../CLAUDE.md) 与 [`docs/plan.md`](../../plan.md) 为准。
+注：三份历史原件保留原文未改，其中指向原 PlotLib 仓库（如 `CLAUDE.md`、`docs/collab/`、`temp/collab_relay/`）的相对链接反映迁出时的源仓库结构；新项目对应的现行规范请以本仓库根目录 [`CLAUDE.md`](../../../CLAUDE.md) 与 [`docs/plan.md`](../../archive/plan.md) 为准。

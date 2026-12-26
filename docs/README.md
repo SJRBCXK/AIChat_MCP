@@ -13,7 +13,7 @@ docs/
     api/                源码说明：architecture.html 架构图，用浏览器打开
     backend/            后端：backend_plan.md 计划、backend_log/ 执行记录
     frontend/           前端：frontend_plan.md 计划、frontend_log/ 执行记录
-    plan.md  log/       12-24 之前的旧计划和记录
+    archive/            12-24 之前的旧计划和记录
     collab/             前后端往来（threads.md 索引 + threads/YYYY-MM-DD.md）
     reviews/            第三方审查归档（README.md 索引 + YYYY-MM-DD/）
 ```
@@ -39,14 +39,14 @@ docs/
 | [`protocol.md`](protocol.md) | 中文参与者与接入方 | 通用 Markdown 协作协议、领域预设、手工参与指南与 `.collab/` 说明 | 参考 | 协议格式或状态约定变了 |
 | [`protocol.en.md`](protocol.en.md) | 英文参与者与接入方 | 英文版协作协议说明（与 `protocol.md` 顶部互链） | 参考 | 协议格式或状态约定变了 |
 | [`glossary.md`](glossary.md) | 所有参与者 | 角色、建联、回信地址、通知链、叫停等统一术语 | 参考 | 新增或改用词 |
-| [`api/architecture.html`](api/architecture.html) | 想读懂源码的人 | 源码架构图：模块、主要方法、六个工具各走哪条路；用浏览器打开，推送后自动发布成网页 | 现状 | 模块、主要方法或调用关系变了（第三方维护，后端在交付帖里列出改动） |
+| [`api/architecture.html`](api/architecture.html) | 想读懂源码的人 | 源码架构图：模块、主要方法、七个工具各走哪条路；用浏览器打开，推送后自动发布成网页 | 现状 | 模块、主要方法或调用关系变了（第三方维护，后端在交付帖里列出改动） |
 | [`backend/backend_plan.md`](backend/backend_plan.md) | 所有参与者 | 后端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`backend/backend_log/`](backend/backend_log/README.md) | 所有参与者 | 后端的按日执行记录 | 记录 | 每做完一步 |
 | [`frontend/frontend_plan.md`](frontend/frontend_plan.md) | 所有参与者 | 前端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`frontend/frontend_log/`](frontend/frontend_log/README.md) | 所有参与者 | 前端的按日执行记录 | 记录 | 每做完一步 |
-| [`plan.md`](plan.md) | 所有参与者 | 12-24 之前的共用计划，不再增加 | 记录 | — |
-| [`log/`](log/README.md) | 所有参与者 | 12-24 之前的执行记录，不再增加 | 记录 | — |
-| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
+| [`archive/plan.md`](archive/plan.md) | 所有参与者 | 12-24 之前的共用计划，不再增加 | 记录 | — |
+| [`archive/log/`](archive/log/README.md) | 所有参与者 | 12-24 之前的执行记录，不再增加 | 记录 | — |
+| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、暂停了什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
 | [`collab/threads.md`](collab/threads.md) | 前端、后端、用户 | 往来索引：进行中与已结束的主题、按日文件、发帖用法 | 现状 | 新建当天文件、开启或结束主题、状态变化时 |
 | [`collab/threads/`](collab/threads/) | 前端、后端、用户 | 前后端的讨论、通知、确认、交付，一天一个文件 `YYYY-MM-DD.md`（超 3000 行续 `-2`） | 记录 | 每次往来追加一帖，格式见 `CLAUDE.md` 第 7 节 |
 | [第三方审查归档索引](reviews/README.md) | 审阅方、用户、后端、前端 | 按发起日期查找第三方报告、复验及前后端正式回复 | 记录 | 新开一轮审查或新增材料时登记 |

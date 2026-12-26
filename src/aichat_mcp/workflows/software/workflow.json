@@ -3,20 +3,29 @@
     "backend": {
       "name": {"en": "Backend", "zh-CN": "后端"},
       "agent": "Claude",
-      "folder": "backend",
-      "prefix": "B"
+      "duty": {
+        "en": "Core logic, state and wiring, the meaning of public interfaces",
+        "zh-CN": "核心逻辑、状态和接线，公开接口的语义"
+      },
+      "folder": "backend"
     },
     "frontend": {
       "name": {"en": "Frontend", "zh-CN": "前端"},
       "agent": "Codex",
-      "folder": "frontend",
-      "prefix": "F"
+      "duty": {
+        "en": "User interface, styling, interface text, wording of API documents and comments",
+        "zh-CN": "界面、样式、文案，API 文档和注释的措辞"
+      },
+      "folder": "frontend"
     },
     "reviewer": {
       "name": {"en": "Reviewer", "zh-CN": "第三方"},
       "agent": "Antigravity",
-      "folder": "",
-      "prefix": ""
+      "duty": {
+        "en": "Reviews, verifies and suggests; does not change code directly",
+        "zh-CN": "审查、复验、提建议，不直接改代码"
+      },
+      "folder": "reviewer"
     }
   }
 }

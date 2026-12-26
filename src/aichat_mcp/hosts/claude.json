@@ -1,0 +1,11 @@
+{
+  "name": "Claude",
+  "windows": {
+    "win32": {"class": "Chrome_WidgetWin_1", "title": "Claude", "program": ["app/Claude.exe", "app-*/Claude.exe"]}
+  },
+  "title": {
+    "shows_project": false,
+    "separator": " — "
+  },
+  "apps": {"darwin": ["Claude.app"]}
+}

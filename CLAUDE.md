@@ -10,6 +10,7 @@
 | --- | --- |
 | `src/aichat_mcp/` | MCP 工具，模块分工见[后端计划](docs/backend/backend_plan.md#3-架构) |
 | `src/aichat_mcp/agents/` | 各家 Agent 软件的设置：命令行参数、侧栏命令、输出格式、会话消息，[一家一个 JSON](src/aichat_mcp/agents/README.md) |
+| `src/aichat_mcp/hosts/` | 聊天框所在的软件窗口怎么认，[一种一个 JSON](src/aichat_mcp/hosts/README.md) |
 | `src/aichat_mcp/languages/` | 语言包：工具提示、文档关键词和各种工作流共用的模板，一种语言一个文件夹 |
 | `src/aichat_mcp/workflows/` | 工作流：默认角色和专有的模板，一种工作流一个文件夹，现在只有[编程](src/aichat_mcp/workflows/software/README.md) |
 | `tests/` | 自动化测试，覆盖清单见 [`tests/README.md`](tests/README.md) |
@@ -19,7 +20,7 @@
 ## 2. 文档在哪
 
 见[文档地图](docs/README.md)：每份文档写给谁、讲什么、什么时候更新。
-每一方做了什么、有什么计划，都在自己的文件夹里整理：后端 `docs/backend/`，前端 `docs/frontend/`，各有一份计划和一组执行记录。第三方的材料放 `docs/reviews/`。`docs/plan.md` 和 `docs/log/` 是 12-24 之前的旧计划和记录，只保留不再增加。
+每一方做了什么、有什么计划，都在自己的文件夹里整理：后端 `docs/backend/`，前端 `docs/frontend/`，各有一份计划和一组执行记录。第三方的材料放 `docs/reviews/`。`docs/archive/` 是 12-24 之前的旧计划和记录，只供查阅，不再增加。
 用词按[词汇表](docs/glossary.md)。
 
 ## 3. 对所有人的约定
@@ -39,6 +40,8 @@
 - **只加不改**：`init` 不动已有文件；`new` 只在末尾追加和登记索引，不改别人写的内容。
 - **正文由 Agent 自己写**：工具只写时间、锚点、链接和占位，正文用编辑工具填，用户看得到 diff。
 - **MCP 层只管参数和回话**：业务模块不导入 `mcp`。
+- **代码和配置分开**：「怎么操作」进代码，「叫什么、长什么样、在哪」进配置（`agents/`、`hosts/`）。软件升个小版本就可能变的，都进配置。
+- **不偷偷换通道**：登记的那条送不了就停下说明原因，要换由用户决定；一旦开始送，就不再试别的，免得送两遍。
 - **投递安全底线**：建联由用户明确提出；默认只粘贴不回车，用户要求才打开自动发送；用户一动键鼠就让开；窗口、标题、权限或剪贴板对不上就停下，返回原因。
 
 ## 5. 后端

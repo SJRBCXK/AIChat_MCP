@@ -41,7 +41,7 @@ def test_items_are_grouped_by_whose_turn_it_is(repo: Path) -> None:
         "| L02 | 12-01 | 二 | 后端 | User | 💬 讨论中 | 1.5 | — | 定方案 | — |",
         "| L03 | 12-01 | 三 | 后端 | 前端 | 🔨 进行中 | — | — | — | — |",
         "| L04 | 12-01 | 四 | 后端 | — | ⬜ 未开始 | 9 | — | — | — |",
-        "| L05 | 12-01 | 五 | 后端 | 用户 | ⏸ 暂停 | — | — | — | — |",
+        "| L05 | 12-01 | 五 | 后端 | 用户 | ⏸ 暂停 | — | — | 等有机器 | — |",
         "| L06 | 12-01 | 六 | 后端 | 用户 | ✖ 取消 | — | — | — | — |",
         "| L07 | 12-01 | 七 | 后端 | 用户 | 做了一半 | — | — | — | — |",
     )
@@ -54,6 +54,8 @@ def test_items_are_grouped_by_whose_turn_it_is(repo: Path) -> None:
     assert numbers(found["等你处理"]) == ["L02", "L01"]
     assert "| [L01](kernel/kernel_plan.md#l01) | 甲 \\| 乙 | 代码已改 待验收 |" in found["等你处理"]
     assert numbers(found["各方在办"]) == ["D01", "L03"] and "| 前后端 |" in found["各方在办"]
+    assert numbers(found["暂停的"]) == ["L05"] and "| 五 | 等有机器 |" in found["暂停的"]  # 只写件数，用户不知道是哪几件、在等什么
+    assert list(found) == ["", "等你处理", "各方在办", "接下来", "暂停的", "最近做完", "没结束的讨论"]
     assert numbers(found["接下来"]) == ["L04"] and "| 四 | 后端 |" in found["接下来"]
 
 

@@ -1,6 +1,22 @@
 {
-  "methods": ["sidebar", "window", "cli"],
-  "sidebar": {"command": "View: Focus Status Bar", "then": ["ctrl", "l"]},
+  "client": ["antigravity-client"],
+  "conversation": {
+    "id": "meta:antigravity.google/conversation_id",
+    "saved": ".gemini/antigravity/conversations/{{conversation}}.db"
+  },
+  "places": {
+    "sidebar": {
+      "channel": "chatbox", "host": "vscode",
+      "command": "View: Focus Status Bar", "then": ["ctrl", "l"],
+      "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
+    },
+    "window": {
+      "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
+      "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
+    },
+    "desktop": {"channel": "chatbox", "host": "antigravity", "titled": true, "then": ["ctrl", "l"]},
+    "cli": {"channel": "background"}
+  },
   "cli": {
     "program": "agy",
     "places": [".local/bin/agy*", "AppData/Local/agy/bin/agy*", ".gemini/bin/agy*"],

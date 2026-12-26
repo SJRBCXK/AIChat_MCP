@@ -20,10 +20,10 @@
 | [`../AGENTS.md`](../AGENTS.md) | Codex 等读 `AGENTS.md` 的工具 | 只指向 `CLAUDE.md` | 现状 | 一般不用改 |
 | [`glossary.md`](glossary.md) | 所有参与者 | 项目用词 | 参考 | 新增或改用词 |
 {{document_rows}}
-| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
+| [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、暂停了什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
 | [`collab/threads.md`](collab/threads.md) | 所有参与者 | 往来索引：主题、按天的文件、发帖用法 | 现状 | 新建当天文件，开启、结束主题或状态变了 |
 | [`collab/threads/`](collab/threads/) | 所有参与者 | 讨论、通知、确认、交付，一天一个文件 | 记录 | 每次往来追加一帖 |
-| [`reviews/README.md`](reviews/README.md) | 所有参与者 | 第三方审查索引：报告、复验和正式回复 | 记录 | 新开一轮审查或新增材料 |
+| [`reviews/README.md`](reviews/README.md) | 所有参与者 | 审查索引：报告、复验和正式回复 | 记录 | 新开一轮审查或新增材料 |
 | [`../tests/README.md`](../tests/README.md) | 所有参与者 | 每个测试文件保证了什么 | 现状 | 测试增删或改了保证的行为 |
 
 ## Markdown 写法
@@ -35,7 +35,7 @@
 - **表格**：不为对齐补空格，无内容时写 `—`，单元格内换行用 `<br>`。
 - **代码块**标上语言；**链接**用可读的短标签和相对路径，要长期引用的位置加 `<a id="..."></a>`。
 
-交付前在仓库根目录检查，第三方原始材料不在范围内：
+交付前在仓库根目录检查，审查的原始材料不在范围内：
 
 ```powershell
 markdownlint-cli2 "**/*.md" "#docs/reviews" "#temp"

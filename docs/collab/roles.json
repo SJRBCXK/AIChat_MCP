@@ -1,8 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "language": "zh-CN",
+  "auto_stop": {
+    "enabled": true,
+    "limit": 30
+  },
   "roles": [
     {
+      "id": "backend",
       "name": "后端",
       "agent": "Claude",
       "plan": "docs/backend/backend_plan.md",
@@ -10,6 +15,7 @@
       "prefix": "B"
     },
     {
+      "id": "frontend",
       "name": "前端",
       "agent": "Codex",
       "plan": "docs/frontend/frontend_plan.md",
@@ -17,6 +23,7 @@
       "prefix": "F"
     },
     {
+      "id": "reviewer",
       "name": "第三方",
       "agent": "Antigravity",
       "plan": "",

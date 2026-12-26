@@ -1,5 +1,38 @@
 {
-  "methods": ["window", "cli"],
+  "client": ["claude-code", "local-agent-mode-*"],
+  "conversation": {
+    "id": "env:CLAUDE_CODE_SESSION_ID",
+    "saved": ".claude/projects/*/{{conversation}}.jsonl"
+  },
+  "places": {
+    "tab": {
+      "channel": "chatbox", "host": "vscode", "titled": true,
+      "open": "vscode://anthropic.claude-code/open?session={{conversation}}",
+      "made_in": {"env:CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
+    },
+    "window": {
+      "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
+      "open": "vscode://anthropic.claude-code/open?session={{conversation}}",
+      "made_in": {"env:CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
+    },
+    "desktop": {
+      "channel": "chatbox", "host": "claude", "titled": true,
+      "open": "claude://resume?session={{conversation}}", "leave": "claude://claude.ai/new?surface=chat",
+      "made_in": {"env:CLAUDE_CODE_ENTRYPOINT": "claude-desktop"},
+      "running": {
+        "files": ".claude/sessions/*.json", "id": "sessionId",
+        "match": {"name": "{{chat}}", "entrypoint": "claude-desktop", "status": "busy"}
+      },
+      "linked": {
+        "url": "https://claude.ai/chat/{{conversation}}", "open": "claude://claude.ai/chat/{{conversation}}",
+        "find": {
+          "en": "call the read_conversation tool with conversation_id current and max_turns 1; put the url it returns in chat_url and the title in chat_name. If you have no such tool, ask the user to paste the address and the title of this chat",
+          "zh-CN": "用 read_conversation 工具，conversation_id 填 current，max_turns 填 1，把返回的 url 填进 chat_url，title 填进 chat_name。没有这个工具，就请用户把这个对话的网址和标题贴过来"
+        }
+      }
+    },
+    "cli": {"channel": "background"}
+  },
   "native": {
     "find": {
       "en": "call the ListAgents tool; it is the name after \"This session is\", without the part in square brackets",

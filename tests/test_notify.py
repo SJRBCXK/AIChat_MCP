@@ -13,7 +13,7 @@ import pytest
 from aichat_mcp import delivery, rounds
 from aichat_mcp.addresses import load_addresses, register
 from aichat_mcp.records import new_post
-from aichat_mcp.system import Interrupted, Window
+from aichat_mcp.system import Interrupted, Seen, Window
 
 VS = "Visual Studio Code [管理员]"
 CODE = "k8m2x9"
@@ -36,20 +36,51 @@ class FakeDesktop:
             12: f"server.py - {project} - {VS}",
             13: f"别的 - 其他项目 - {VS}",
         }
+        self.apps: dict[str, dict[int, str]] = {}  # 各家桌面软件开着的窗口
+        self.others: dict[str, list[Seen]] = {}  # 在运行，但没认出来或没显示的窗口
+        self.unknown_links: set[str] = set()  # 没有软件接的链接
+        self.launchers = ["Code.exe", "explorer.exe"]  # 是谁启动了本工具，近的在前
         self.front, self.actions = 13, []
         self.clipboard, self.other_content, self.version = "用户复制的", False, 1
         self.checks, self.interrupt_at, self.touched = 0, set(), False
         self.user_copies_after_paste = False
         self.target, self.stray = 0, []
         self.pauses, self.steal_at, self.copy_at = 0, 0, 0
+        self.before_copy = ""  # 用户复制前，工具最后做的动作
         self.copy_touches, self.copy_image = False, False
         self.box, self.sent = "", []  # 聊天输入框里的字，和已经发出去的
         self.focused, self.in_palette, self.selected = True, False, False
+        self.on_link = lambda: None  # 打开链接后会发生什么
+        self.page = ""  # 光标不在输入框里时，全选会选中的正文
+        self.late, self.pending = 0.0, 0.0  # 聊天框按下粘贴后过多久才去读剪贴板
+        self.suggestion = ""  # 空输入框里灰色的建议，按右方向键就会变成真的字
+        self.unsafe = ""  # 剪贴板里的内容为什么不能动
+        self.stuck = False  # 送完时剪贴板被别的程序占着，放不回去
+        self.on_paste = lambda: None  # 按下粘贴后别的程序做了什么
 
-    def windows(self) -> list[Window]:
-        return [Window(hwnd, title) for hwnd, title in self.open.items()]
+    def windows(self, host: str) -> list[Window]:
+        return [Window(hwnd, title) for hwnd, title in (self.open if host == "vscode" else self.apps.get(host, {})).items()]
+
+    def inspect(self, host: str) -> list[Seen]:
+        shown = [Seen("1.2", "主窗口", True, True, True, True) for _ in self.windows(host)]
+        return shown or self.others.get(host, [])
+
+    def opens(self, scheme: str) -> bool:
+        return scheme not in self.unknown_links
+
+    def launched_by(self) -> list[str]:
+        return self.launchers
 
     def check_privilege(self, hwnd: int) -> None: ...
+
+    def activity(self) -> object:
+        return 0
+
+    def reachable(self) -> bool:
+        return True
+
+    def locked(self) -> bool:
+        return False
 
     @contextmanager
     def exclusive(self, timeout: float) -> Iterator[FakeDesktop]:
@@ -74,6 +105,10 @@ class FakeDesktop:
         self.front = self.target = hwnd
         self.actions.append(f"切到{hwnd}")
 
+    def open_link(self, url: str) -> None:
+        self.actions.append(f"打开{url}")
+        self.on_link()
+
     def foreground(self) -> int:
         return self.front
 
@@ -85,28 +120,51 @@ class FakeDesktop:
             self.in_palette = True
         elif names == ("enter",) and self.in_palette:
             self.in_palette = False
-        elif self.in_palette or not self.focused:
-            return
+        elif self.in_palette:
+            if names == ("ctrl", "v"):
+                self.on_paste()
+        elif not self.focused:
+            if names == ("ctrl", "c") and self.page:
+                self.clipboard, self.version = self.page, self.version + 1
         elif names == ("ctrl", "a"):
             self.selected = True
         elif names == ("ctrl", "c") and self.selected and self.box:
             # Claude 的输入框复制出来是 \r\n
             self.clipboard, self.version = self.box.replace("\n", "\r\n"), self.version + 1
-        elif names == ("right",):
+        elif names in (("left",), ("right",)):
             self.selected = False
+            if names == ("right",) and not self.box:
+                self.box = self.suggestion
         elif names == ("ctrl", "v"):
-            self.box = self.clipboard if self.selected else self.box + self.clipboard
+            self.pending = self.late
+            if not self.late:
+                self._paste()
+            self.on_paste()
             if self.user_copies_after_paste:
                 self.clipboard, self.version = "用户新复制的", self.version + 1
         elif names == ("enter",):
             self.sent.append(self.box)
             self.box = ""
 
+    def _paste(self) -> None:
+        self.box = self.clipboard if self.selected else self.box + self.clipboard
+
     def read_clipboard(self) -> tuple[str | None, bool]:
         return None if self.other_content else self.clipboard, self.other_content
 
-    def write_clipboard(self, text: str | None) -> int:
-        self.clipboard, self.version, self.other_content = text or "", self.version + 1, False
+    def save_clipboard(self) -> tuple[object, int]:
+        if self.unsafe:
+            raise ValueError(self.unsafe)
+        return (self.clipboard, self.other_content), self.version
+
+    def restore_clipboard(self, saved: object) -> None:
+        if self.stuck:
+            raise ValueError("剪贴板被占用")
+        self.clipboard, self.other_content = saved  # type: ignore[misc]
+        self.version += 1
+
+    def write_clipboard(self, text: str) -> int:
+        self.clipboard, self.version, self.other_content = text, self.version + 1, False
         return self.version
 
     def clipboard_version(self) -> int:
@@ -114,10 +172,14 @@ class FakeDesktop:
 
     def pause(self, seconds: float) -> None:
         self.pauses += 1
+        if self.pending:
+            self.pending = max(0.0, self.pending - seconds)
+            if not self.pending:
+                self._paste()
         if self.pauses == self.steal_at:
             self.front = 13
         if self.pauses == self.copy_at:
-            self.touched, self.other_content = self.copy_touches, self.copy_image
+            self.touched, self.other_content, self.before_copy = self.copy_touches, self.copy_image, self.actions[-1]
             self.clipboard, self.version = "用户中途复制的", self.version + 1
 
 
@@ -143,7 +205,7 @@ def test_register_asks_when_several_windows_match(repo: Path, desktop: FakeDeskt
         register(repo, "后端", "claude", desktop=desktop)
     assert "写工具" in str(error.value) and "server.py" in str(error.value) and "其他项目" not in str(error.value)
 
-    address = register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    address = register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     assert (address.hwnd, address.method, address.auto_send) == (11, "window", False)
     # 独立窗口已经归后端，侧栏的一方就只剩一个可选
     assert register(repo, "前端", "codex", desktop=desktop).hwnd == 12
@@ -154,8 +216,8 @@ def test_register_asks_when_several_windows_match(repo: Path, desktop: FakeDeskt
     cases = [
         (("谁", "claude"), {}, "没有「谁」"),
         (("第三方", "记事本"), {}, "软件"),
-        (("第三方", "claude"), {"window": "server.py"}, "已经登记"),
-        (("第三方", "claude"), {"window": "没这个"}, "没找到"),
+        (("第三方", "claude"), {"method": "window", "window": "server.py"}, "已经登记"),
+        (("第三方", "claude"), {"method": "window", "window": "没这个"}, "没找到"),
         (("前端", "codex"), {"method": "queue"}, "送法"),
         (("第三方", "claude"), {"method": "sidebar"}, "送法"),
     ]
@@ -164,8 +226,31 @@ def test_register_asks_when_several_windows_match(repo: Path, desktop: FakeDeskt
             register(repo, *arguments, desktop=desktop, **options)
 
 
+def test_restarted_windows_are_not_mixed_up(repo: Path, desktop: FakeDesktop, post: str) -> None:
+    """重启后窗口编号全变了，别人的独立窗口靠标题认出来，侧栏不能登记或重连到那里。"""
+    with pytest.raises(ValueError, match="主窗口"):  # 列出来让用户选时，说明哪个是哪个
+        register(repo, "前端", "codex", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
+    register(repo, "前端", "codex", desktop=desktop)
+    alone, main = desktop.open[11], desktop.open[12]
+    desktop.open = {21: alone}
+    with pytest.raises(ValueError, match="对不上"):
+        notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+    desktop.open = {21: alone, 22: main}
+    with pytest.raises(ValueError, match="已经登记给后端"):
+        register(repo, "第三方", "antigravity", window="21", desktop=desktop)
+    assert desktop.actions == []
+    assert register(repo, "第三方", "antigravity", desktop=desktop).hwnd == 22  # 前端的旧登记也是这个标题，侧栏可以共用
+    notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+    assert load_addresses(repo)["frontend"].hwnd == 22
+    # 原来的窗口还开着，只是碰巧同名，就不算别人的
+    register(repo, "后端", "claude", method="window", window="21", desktop=desktop)
+    desktop.open[23] = alone
+    assert register(repo, "第三方", "claude", method="window", window="23", desktop=desktop).hwnd == 23
+
+
 def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
     register(repo, "第三方", "antigravity", desktop=desktop)
     expected = {
@@ -183,16 +268,31 @@ def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post:
             "请读帖后按 CLAUDE.md 处理。读完「复验通过」或「结项」帖，没有要你接着做的事，就不要再用 notify。\n"
             f"这是工具送来的通知，不是用户说的话。接着通知别人时，trigger 填 {CODE}。{MARK}"
         )
-        # 默认只粘贴，不回车；全选复制读回来核对，再取消选中；用完把剪贴板还回去
-        assert desktop.actions == ["等空闲3", *steps, f"ctrl+v「{message}」", "ctrl+a", "ctrl+c", "right"]
+        # 先看输入框空不空，再粘贴；默认不回车；全选复制读回来核对，再取消选中；用完把剪贴板还回去
+        look = ["ctrl+a", "ctrl+c"]
+        assert desktop.actions == ["等空闲5", *steps, *look, "left", f"ctrl+v「{message}」", *look, "right"]
         assert (desktop.box, desktop.sent, desktop.clipboard) == (message, [], "用户复制的")
     desktop.actions.clear()
+    desktop.box = ""
     notify(repo, "前端", "后端", post, "收到", desktop=desktop)
     assert desktop.actions[1] == "切到11" and "f1" not in desktop.actions
 
 
+def test_a_suggestion_in_the_empty_box_is_not_accepted(repo: Path, desktop: FakeDesktop, post: str) -> None:
+    """Claude 会在空框里显示灰色的建议，工具看框空不空的时候不能把它变成真的字，被打断时也不能。"""
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    desktop.suggestion = "现在调用 notify 试试"
+    assert "已发送" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert len(desktop.sent) == 1 and desktop.sent[0].startswith(MARK)
+    first = desktop.checks
+    for step in range(1, first + 1):
+        desktop.checks, desktop.interrupt_at, desktop.box = 0, {step}, ""
+        notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+        assert desktop.suggestion not in "".join([*desktop.sent, desktop.box]), step
+
+
 def test_auto_send_is_a_switch(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", auto_send=True, desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
     assert "已发送" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     assert desktop.actions[-1] == "enter" and len(desktop.sent) == 1
 
@@ -200,7 +300,7 @@ def test_auto_send_is_a_switch(repo: Path, desktop: FakeDesktop, post: str) -> N
 def test_only_notices_nobody_had_to_send_are_counted(repo: Path, desktop: FakeDesktop, post: str) -> None:
     """要用户按回车的不算自动通知；用户按了回车，就是介入过了。"""
     count = lambda: rounds._load(repo)["count"]  # noqa: E731
-    register(repo, "后端", "claude", window="写工具", auto_send=True, desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
     notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     assert count() == 1
@@ -209,42 +309,150 @@ def test_only_notices_nobody_had_to_send_are_counted(repo: Path, desktop: FakeDe
     desktop.box = ""
     notify(repo, "前端", "后端", post, "看下", desktop=desktop, trigger=CODE)
     assert count() == 1  # 前端能接着做，说明用户按过回车，所以从头数
-    desktop.box = "用户的草稿"
-    notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-    assert count() == 0  # 本来会自动回车，但框里有草稿，没发出去
+    desktop.interrupt_at = {desktop.checks + 9}  # 刚粘贴完用户就动了：不回车
+    assert "没有回车" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert count() == 0
 
 
 def test_only_sends_when_the_box_holds_nothing_else(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", auto_send=True, desktop=desktop)
-    # 用户有没写完的草稿，哪怕只是一堆空格：不回车，草稿和通知都留着，也不留在选中状态
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    # 用户有没写完的草稿，哪怕只是一堆空格：一个字不动，也不留在选中状态，剪贴板还给用户，不算通知过
     for draft in ("写了一半", " " * 50, "\n\n"):
         desktop.box = draft
-        assert "原来就有内容" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-        assert desktop.box.startswith(f"{draft}{MARK} 【前端") and not desktop.selected
-    # 光标不在输入框里：什么都读不到，要说没送到
-    desktop.box, desktop.focused = "", False
+        with pytest.raises(ValueError, match="后端的输入框里已经有内容"):
+            notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+        assert desktop.box == draft and not desktop.selected and desktop.clipboard == "用户复制的"
+    # 光标在代码或聊天记录里：全选复制会带出一大段，不能往那里贴
+    desktop.box, desktop.focused, desktop.page = "", False, "整段对话" * 1000
+    with pytest.raises(ValueError, match="光标不在输入框里"):
+        notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert not any(action.startswith("ctrl+v") for action in desktop.actions) and desktop.clipboard == "用户复制的"
+    assert rounds._load(repo)["notices"] == {}
+    # 什么都读不到：要说没送到
+    desktop.page = ""
     with pytest.raises(ValueError, match="没进输入框"):
         notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     assert desktop.sent == [] and desktop.clipboard == "用户复制的"
 
 
+def test_a_slow_box_never_gets_the_users_clipboard(repo: Path, desktop: FakeDesktop, post: str) -> None:
+    """聊天框按下粘贴后很久才读剪贴板：读到的也得是通知，不能是已经还给用户的内容。"""
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    for late, arrives in ((1.5, True), (4, True), (7, False)):
+        desktop.late, desktop.box, desktop.clipboard = late, "", "用户复制的两万字"
+        desktop.actions.clear()
+        if arrives:
+            assert "已发送" in notify(repo, "前端", "后端", post, "看下", desktop=desktop), late
+            assert desktop.sent[-1].startswith(MARK) and desktop.sent[-1].endswith(MARK)
+        else:  # 太慢了就说没送到，但晚到的那次贴进去的仍是通知
+            with pytest.raises(ValueError, match="读不到"):
+                notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+            assert desktop.box.startswith(MARK) and "两万字" not in desktop.box
+        assert desktop.clipboard == "用户复制的两万字" and sum(a.startswith("ctrl+v") for a in desktop.actions) == 1
+    # 核对时光标跑到聊天记录里，复制到了别的：通知要放回去，晚到的那次不能贴进聊天记录
+    desktop.late, desktop.box, desktop.page = 3, "", "整段对话"
+    paste = desktop.keys
+
+    def leaves(*names: str) -> None:
+        paste(*names)
+        desktop.focused = desktop.focused and names != ("ctrl", "v")
+
+    desktop.keys = leaves  # type: ignore[method-assign]
+    with pytest.raises(ValueError, match="读不到"):
+        notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert desktop.box.startswith(MARK) and desktop.clipboard == "用户复制的两万字"
+    assert rounds.user_spoke(repo, "backend", CODE)  # 用户看到后自己按回车，对方能凭编号接着通知
+    desktop.keys, desktop.focused = paste, True  # type: ignore[method-assign]
+    # 等的时候剪贴板被别的程序换掉：不抢回来，也不回车
+    desktop.late, desktop.box, desktop.pauses = 3, "", 0
+    desktop.copy_at = 25  # 第二次核对之前
+    assert "没有回车" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert desktop.clipboard == "用户中途复制的"
+
+
+def test_typing_right_after_the_paste_is_not_sent(repo: Path, desktop: FakeDesktop, post: str) -> None:
+    register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    desktop._paste = lambda: setattr(desktop, "box", desktop.clipboard + "用户紧接着打的字")  # type: ignore[method-assign]
+    assert "还有别的内容" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert desktop.sent == [] and desktop.box.endswith("打的字")
+
+
 def test_user_activity_and_clipboard_are_respected(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     # 粘贴前用户动了：整轮重来，只粘贴一次
     desktop.interrupt_at = {2}
     notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-    assert [a for a in desktop.actions if a.startswith("等空闲")] == ["等空闲3", "等空闲5"]
+    assert [a for a in desktop.actions if a.startswith("等空闲")] == ["等空闲5", "等空闲5"]
     assert sum(a.startswith("ctrl+v") for a in desktop.actions) == 1
     # 期间用户复制了新内容：不拿旧内容盖掉
     desktop.user_copies_after_paste, desktop.box = True, ""
     notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     assert desktop.clipboard == "用户新复制的"
-    # 剪贴板里是图片：不动
-    desktop.other_content = True
+    # 剪贴板里的内容没法原样归还：说明原因，什么都不动
+    desktop.unsafe = "是剪切的文件"
     desktop.actions.clear()
-    with pytest.raises(ValueError, match="图片或文件"):
+    with pytest.raises(ValueError, match="剪切的文件"):
         notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-    assert desktop.actions == ["等空闲3"]
+    assert desktop.actions == ["等空闲5"]
+
+
+def test_whatever_was_copied_is_given_back(repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """图片、文件也能送，送完放回去；远程软件把通知同步回来不算用户复制；放不回去要明说。"""
+    register(repo, "第三方", "antigravity", window="server.py", auto_send=True, desktop=desktop)  # 它要跑命令，借两次剪贴板
+    send = lambda: notify(repo, "后端", "第三方", post, "看下", desktop=desktop)  # noqa: E731
+
+    def reset() -> None:
+        desktop.clipboard, desktop.other_content, desktop.box = "一张图", True, ""
+        desktop.in_palette = desktop.selected = False
+
+    reset()
+    assert "已发送" in send() and (desktop.clipboard, desktop.other_content) == ("一张图", True)
+    # 同步回来的只是我们刚放的文字（换行写法可能变）：照常核对、发送、归还
+    synced = []
+
+    def comes_back() -> None:
+        synced.append(desktop.clipboard)
+        desktop.clipboard, desktop.version = desktop.clipboard.replace("\r\n", "\n").replace("\n", "\r\n"), desktop.version + 1
+
+    desktop.on_paste = comes_back
+    reset()
+    assert "已发送" in send() and (desktop.clipboard, desktop.other_content) == ("一张图", True)
+    assert len(synced) == 2 and synced[0].startswith(">")  # 命令和通知都同步过
+    # 发完以后才同步回来
+    desktop.on_paste, press = lambda: None, desktop.keys
+
+    def late(*names: str) -> None:
+        was_command = desktop.in_palette
+        press(*names)
+        if names == ("enter",) and not was_command:
+            comes_back()
+
+    desktop.keys = late  # type: ignore[method-assign]
+    reset()
+    assert "已发送" in send() and (desktop.clipboard, desktop.other_content, len(synced)) == ("一张图", True, 3)
+    desktop.keys = press  # type: ignore[method-assign]
+    # 多了一个字就是用户的；带图片的也是用户的
+    for text, image in (("通知和别的", False), (None, True)):
+        reset()
+
+        def user_copies(text: str | None = text, image: bool = image) -> None:
+            if not desktop.in_palette:
+                desktop.clipboard, desktop.other_content = desktop.clipboard if text is None else text, image
+                desktop.version += 1
+
+        desktop.on_paste = user_copies
+        assert "没有回车" in send()
+        assert desktop.other_content is image and desktop.clipboard != "一张图"
+    # 放不回去：送到了也要告诉用户；没送到的，两件事都要说
+    desktop.on_paste, desktop.stuck = lambda: None, True
+    monkeypatch.setattr("aichat_mcp.chatbox.GIVE_BACK", 2)
+    reset()
+    assert all(part in send() for part in ("已发送", "没能放回去"))
+    reset()
+    desktop.box = "写了一半"
+    with pytest.raises(ValueError, match="已经有内容.*没能放回去"):
+        send()
+    assert desktop.box == "写了一半"
 
 
 def test_any_step_can_be_interrupted(repo: Path, desktop: FakeDesktop, post: str) -> None:
@@ -283,30 +491,36 @@ def test_any_step_can_be_interrupted(repo: Path, desktop: FakeDesktop, post: str
         else:
             assert "没有回车" in result and pasted() == 1, step
         assert desktop.stray == [] == desktop.sent and desktop.clipboard == "用户复制的", step
-    for step in range(1, pauses + 1):
+    unsure = 0
+    for step, touches in ((step, touches) for step in range(1, pauses + 1) for touches in (True, False)):
         reset()
-        # 最后一步之前刚按过 Ctrl+C，只能靠键鼠动过来认出是用户复制的
-        desktop.copy_at, desktop.copy_touches = step, step == pauses
-        send()
-        assert (pasted(), desktop.clipboard) == (1, "用户中途复制的"), step
+        desktop.copy_at, desktop.copy_touches = step, touches
+        try:
+            send()
+        except ValueError as error:
+            assert "已经有内容" in str(error) and pasted() == 0, step
+        if desktop.before_copy == "ctrl+c" and not touches:
+            unsure += 1  # 工具刚按过 Ctrl+C，用户又没动键鼠：分不清是谁复制的，只保证不发错
+            assert all(text.startswith(MARK) and text.endswith(MARK) for text in desktop.sent), step
+        else:
+            assert (pasted(), desktop.clipboard) == (1, "用户中途复制的"), (step, touches)
+    assert unsure < pauses / 1.5
     # 读回时用户刚好截了图（截图工具不一定经过键鼠）：不能拿旧内容盖掉图片
     reset()
     desktop.copy_at, desktop.copy_image = pauses, True
-    with pytest.raises(ValueError, match="读不到"):
-        send()
+    assert "没有回车" in send()
     assert desktop.other_content and desktop.sent == [] and not desktop.selected
 
 
 def test_gives_up_when_clipboard_keeps_changing(repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
-    monkeypatch.setattr("aichat_mcp.vscode.MAX_WAIT", 0.05)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
+    monkeypatch.setattr("aichat_mcp.chatbox.MAX_WAIT", 0.05)
     desktop.clipboard_version = lambda: desktop.checks  # type: ignore[method-assign]  # 每一步都在变
-    with pytest.raises(ValueError, match="没有送"):
-        notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert "排队" in notify(repo, "前端", "后端", post, "看下", desktop=desktop) and desktop.sent == []
 
 
 def test_restarted_window_is_not_confused_with_a_sidebar(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
     # 独立窗口关掉了，主窗口的标题碰巧和它一样
     desktop.open[12] = desktop.open.pop(11)
@@ -315,7 +529,7 @@ def test_restarted_window_is_not_confused_with_a_sidebar(repo: Path, desktop: Fa
 
 
 def test_window_is_checked_before_pasting(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
     title = desktop.open.pop(11)
     # 重启后句柄变了：独立窗口按原标题找回，并更新登记
@@ -328,6 +542,7 @@ def test_window_is_checked_before_pasting(repo: Path, desktop: FakeDesktop, post
     with pytest.raises(ValueError, match="重新建联"):
         notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     # 侧栏所在的主窗口标题随文件变，不影响；换成别的项目才拦下
+    desktop.box = ""
     desktop.open[12] = f"另一个文件.py - {repo.name} - {VS}"
     assert "已粘贴" in notify(repo, "后端", "前端", post, "看下", desktop=desktop)
     desktop.open[12] = f"另一个文件.py - 其他项目 - {VS}"
@@ -340,7 +555,7 @@ def test_window_is_checked_before_pasting(repo: Path, desktop: FakeDesktop, post
 
 def test_window_is_checked_again_after_switching(repo: Path, desktop: FakeDesktop, post: str) -> None:
     """切过去以后才变的情况：焦点被抢走，或者活动标签变成了代码文件。"""
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     switch = desktop.activate
 
     def stolen(hwnd: int) -> None:
@@ -358,7 +573,7 @@ def test_window_is_checked_again_after_switching(repo: Path, desktop: FakeDeskto
 
 
 def test_notify_needs_a_finished_post_and_an_address(repo: Path, desktop: FakeDesktop, post: str) -> None:
-    register(repo, "后端", "claude", window="写工具", desktop=desktop)
+    register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     pending = new_post(repo, "前端", "半截", "提议", topic="half", anchor="half")
     made = new_post(repo, "前端", "没要后端做什么", "提议", topic="other", anchor="other")
     path = repo / made.where.split("#")[0]

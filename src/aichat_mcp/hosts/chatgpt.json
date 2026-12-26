@@ -1,0 +1,10 @@
+{
+  "name": "ChatGPT",
+  "windows": {
+    "win32": {"class": "Chrome_WidgetWin_1", "title": "ChatGPT", "program": ["ChatGPT.exe"]}
+  },
+  "title": {
+    "shows_project": false
+  },
+  "apps": {"darwin": ["ChatGPT.app", "Codex.app"]}
+}

@@ -1,7 +1,25 @@
 {
-  "methods": ["sidebar", "window", "cli"],
-  "reply_mark": "gpt",
-  "sidebar": {"command": "Codex: Open Codex Sidebar", "then": []},
+  "client": ["codex-mcp-client"],
+  "conversation": {
+    "id": "meta:threadId",
+    "saved": ".codex/sessions/*/*/*/*{{conversation}}.jsonl"
+  },
+  "places": {
+    "sidebar": {
+      "channel": "chatbox", "host": "vscode",
+      "command": "Codex: Open Codex Sidebar",
+      "open": "vscode://openai.chatgpt/local/{{conversation}}"
+    },
+    "window": {
+      "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
+      "open": "vscode://openai.chatgpt/local/{{conversation}}"
+    },
+    "desktop": {
+      "channel": "chatbox", "host": "chatgpt",
+      "open": "codex://threads/{{conversation}}", "leave": "codex://threads/new"
+    },
+    "cli": {"channel": "background"}
+  },
   "cli": {
     "program": "codex",
     "places": [".vscode/extensions/openai.chatgpt-*/bin/*/codex*"],
@@ -21,6 +39,7 @@
     "output": [
       {"when": {"thread_id": "*"}, "session": "thread_id"},
       {"when": {"type": "item.completed", "item.type": "agent_message"}, "said": ["item.text"]},
+      {"when": {"type": "error"}, "said": ["message"]},
       {"when": {"type": "turn.failed"}, "said": ["error.message", "error"], "failed": true}
     ]
   }

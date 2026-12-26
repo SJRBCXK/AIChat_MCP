@@ -1,56 +1,76 @@
-"""MCP 协议适配层：通过 ``stdio`` 暴露六个协作工具，负责参数校验、安全标注与错误转换，业务逻辑均下沉至独立模块。"""
+"""MCP 协议适配层：通过 ``stdio`` 暴露七个工具，负责参数校验、安全标注与错误转换，业务逻辑均下沉至独立模块。"""
 
 import functools
 import io
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import BaseModel, ConfigDict, Field
 
-from aichat_mcp import addresses, apps, cli, delivery, i18n, progress, records, rounds, scaffold
+from aichat_mcp import addresses, apps, cli, delivery, i18n, native, progress, records, rounds, router, scaffold, system, waiting
+from aichat_mcp.conversations import Caller
+from aichat_mcp.doctor import main as doctor_in_terminal
+from aichat_mcp.doctor import report
 from aichat_mcp.posts import check as check_posts
 from aichat_mcp.posts import drafts
-from aichat_mcp.project import in_project_language, project_language
-from aichat_mcp.system import Desktop
+from aichat_mcp.project import Role, in_project_language, project_language, read_roles
 
 
 def create_server() -> MCPServer:
-    """构建 ``MCPServer`` 实例，注册六个协作工具并附加 MCP ``ToolAnnotations`` 安全标注与异常转换包装。"""
+    """构建 ``MCPServer`` 实例，注册七个工具并附加 MCP ``ToolAnnotations`` 安全标注与异常转换包装。"""
     # 这时还不知道是哪个项目，所以工具说明用电脑的语言
     descriptions = {
         init: i18n.tr(
             "tool.init", languages=i18n.join(i18n.languages()),
-            agents=i18n.join(role["agent"] for role in scaffold.default_roles().values()),
+            defaults=i18n.join(f"{scaffold.in_current_language(role['name'])} {role['agent']}" for role in scaffold.default_roles().values()),
         ),
         new: i18n.tr("tool.new", types=records.post_types()), check: i18n.tr("tool.check"), register: _describe_register(),
-        notify: i18n.tr("tool.notify"), stop: i18n.tr("tool.stop"),
+        notify: i18n.tr("tool.notify"), stop: i18n.tr("tool.stop"), doctor: i18n.tr("tool.doctor"),
     }
     server = MCPServer("aichat", instructions=i18n.tr("tool.instructions"))
     for tool, description in descriptions.items():
-        # 仅 notify 会与外部窗口或子进程交互，标记为破坏性／开放世界操作以提示客户端确认；其余工具仅操作项目内文档与本地状态
-        outward = tool is notify
+        # 仅 notify 会与外部窗口或子进程交互，标记为破坏性／开放世界操作以提示客户端确认；doctor 什么都不改；其余工具仅操作项目内文档与本地状态
+        outward, looks_only = tool is notify, tool is doctor
         notes = ToolAnnotations(
-            read_only_hint=False, destructive_hint=outward, idempotent_hint=tool is init, open_world_hint=outward
+            read_only_hint=looks_only, destructive_hint=outward, idempotent_hint=tool is init or looks_only, open_world_hint=outward
         )
         server.tool(description=description, annotations=notes)(_explain_errors(tool))
     return server
 
 
 def _describe_register() -> str:
-    """``register`` 的说明，各家软件的差别照 ``agents/`` 里的设置写。"""
+    """根据 ``agents/`` 配置动态拼装 ``register`` 工具说明。"""
     known = apps.names()
     return i18n.tr(
-        "tool.register", apps=i18n.join(known), defaults=i18n.join(f"{app} {apps.setting(app, 'methods')[0]}" for app in known),
+        "tool.register", apps=i18n.join(known), defaults=i18n.join(f"{app} {next(iter(apps.setting(app, 'places')))}" for app in known),
         programs=i18n.join(apps.setting(app, "cli.program") for app in known if apps.setting(app, "cli")),
         chats="".join(
             "\n" + i18n.tr("register.find_chat", app=app, how=apps.wording(app, "native.find"))
             for app in known if apps.setting(app, "native")
         ),
+        urls="".join(
+            "\n" + i18n.tr("register.find_chat", app=app, how=apps.wording(app, f"places.{name}.linked.find"))
+            for app in known for name, place in apps.setting(app, "places").items() if "linked" in place
+        ),
     )
+
+
+def _caller(ctx: Context) -> Caller:
+    """从 MCP 请求上下文提取调用方元数据快照并交由 ``conversations`` 解析。"""
+    asked = ctx.request_context
+    known = asked.session.client_params
+    return Caller(known.client_info.name if known else "", dict(asked.meta or {}), os.environ)
+
+
+def _list_places(schema: dict) -> None:
+    """为 ``register.method`` 的 JSON Schema 动态注入全部可用位置枚举值。"""
+    schema["enum"] = ["", *dict.fromkeys(place for app in apps.names() for place in apps.setting(app, "places"))]
 
 
 def _explain_errors(tool: Callable[..., str]) -> Callable[..., str]:
@@ -67,13 +87,16 @@ def _explain_errors(tool: Callable[..., str]) -> Callable[..., str]:
 
 
 def main() -> None:
-    """命令行主入口：支持 ``stop`` 紧急叫停、``progress`` 刷新进度表，默认以 ``stdio`` 传输启动本地 MCP 服务。
+    """命令行主入口：支持 ``doctor`` 自检、``stop`` 紧急叫停、``progress`` 刷新进度表，默认以 ``stdio`` 传输启动本地 MCP 服务。
 
     ``stdio`` 模式下，进程从标准输入读取客户端发来的 JSON-RPC 2.0 请求，向标准输出写出响应帧，
     不监听任何网络端口；SDK 日志统一输出至标准错误，避免污染协议流。
     """
     if isinstance(sys.stdout, io.TextIOWrapper):  # 英文系统的管道写不了中文，换成转义，不能因此报错退出
         sys.stdout.reconfigure(errors="backslashreplace")
+    if sys.argv[1:2] == ["doctor"]:  # 用装好的 aichat-mcp 命令时走这里
+        doctor_in_terminal()
+        return
     if sys.argv[1:2] == ["stop"]:  # 用户自己在终端里也能叫停：python -m aichat_mcp stop [项目目录]
         print(stop(str(Path(*sys.argv[2:3]).resolve())))
         return
@@ -85,31 +108,45 @@ def main() -> None:
     create_server().run(transport="stdio")
 
 
+class NewRole(BaseModel):
+    """``init`` 工具的 ``roles`` 单项模式；禁止未知字段以防参数拼写错误被静默忽略。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    agent: str
+    duty: str = ""
+    folder: str = ""
+    prefix: str = ""
+    id: str = ""
+
+
+def _describe_role(role: Role) -> str:
+    if not role.plan:
+        return i18n.tr("init.role_without_folder", name=role.name, agent=role.agent)
+    folder = Path(role.plan).parent.as_posix()
+    return i18n.tr("init.role", name=role.name, agent=role.agent, folder=folder, prefix=role.prefix)
+
+
 def init(
     repo: str,
     name: str,
-    backend: str = "",
-    frontend: str = "",
-    reviewer: str = "",
-    backend_folder: str = "",
-    frontend_folder: str = "",
-    backend_prefix: str = "",
-    frontend_prefix: str = "",
+    roles: list[NewRole] = [],  # noqa: B006  # 只读，写成 None 会让参数说明变复杂
     language: str = "",
 ) -> str:
     """给项目搭好协作文档，已有的文件不动。"""
     path = _repo(repo)
     created, kept = scaffold.init_project(
-        path, name, backend=backend, frontend=frontend, reviewer=reviewer,
-        backend_folder=backend_folder, frontend_folder=frontend_folder,
-        backend_prefix=backend_prefix, frontend_prefix=frontend_prefix, language=language,
+        path, name, [role.model_dump(exclude_unset=True) for role in roles], language=language,
     )
     is_new = not (path / progress.FILE).exists()
     problem = progress.refresh(path)
     if is_new and not problem:
         created = sorted([*created, progress.FILE])
     with i18n.speaking(project_language(path)):
-        lines = [i18n.tr("init.created", count=len(created)), *(f"- {file}" for file in created)]
+        # 多传的参数 MCP 会悄悄忽略，所以把实际有哪几方列出来，一眼就能看出对不对
+        lines = [i18n.tr("init.roles"), *map(_describe_role, read_roles(path))]
+        lines += [i18n.tr("init.created", count=len(created)), *(f"- {file}" for file in created)]
         if kept:
             lines += [i18n.tr("init.kept", count=len(kept)), *(f"- {file}" for file in kept)]
         if "CLAUDE.md" in created:
@@ -164,6 +201,8 @@ def check(repo: str, role: str, mark_read: bool = True) -> str:
         lines += ["", i18n.tr("check.drafts"), *(f"- {post.where} {post.title}" for post in unfinished)]
     if background := cli.status(path):
         lines += ["", i18n.tr("check.background"), *(f"- {line}" for line in background)]
+    if queued := waiting.status(path, role, mark_told=mark_read):
+        lines += ["", i18n.tr("check.waiting"), *(f"- {line}" for line in queued)]
     return "\n".join(lines)
 
 
@@ -173,35 +212,25 @@ def register(
     name: str,
     app: str,
     window: str = "",
-    method: Literal["", "window", "sidebar", "cli"] = "",
+    method: Annotated[str, Field(json_schema_extra=_list_places)] = "",
     auto_send: bool = False,
     chat_name: str = "",
+    chat_url: str = "",
+    ctx: Context | None = None,
 ) -> str:
-    """登记一方的回信地址。"""
+    """登记一方的回信地址。``ctx`` 由 MCP 填，模型看不到。"""
     address = addresses.register(
-        _repo(repo), name, app, window=window, method=method, auto_send=auto_send, chat_name=chat_name, desktop=_desktop()
+        _repo(repo), name, app, window=window, method=method, auto_send=auto_send, chat_name=chat_name, chat_url=chat_url,
+        caller=_caller(ctx) if ctx else None, desktop=system.current(),
     )
-    chat = i18n.tr("register.native", chat=address.chat_name, app=address.app) if address.chat_name else ""
-    if address.method == "cli":
-        review = i18n.tr("register.unreviewed") if cli.unreviewed(address.app) else i18n.tr("register.reviewed")
-        text = i18n.tr(
-            "register.done_cli", name=address.name, app=address.app, time=address.registered_at, review=review
-        )
-    else:
-        text = i18n.tr(
-            "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
-            switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
-        )
-    if address.method == "sidebar":
-        text += i18n.tr("register.sidebar")
-    return text + chat
+    return router.channel_of(address).registered(address) + (native.registered(address) if address.chat_name else "")
 
 
 @in_project_language
 def notify(repo: str, sender: str, to: str, post: str, summary: str, trigger: str) -> str:
     """把一条通知送给对方。"""
     path = _repo(repo)
-    result = delivery.notify(path, sender, to, post, summary, trigger=trigger, desktop=_desktop())
+    result = delivery.notify(path, sender, to, post, summary, trigger=trigger, desktop=system.current())
     return "\n".join([result, *filter(None, [progress.refresh(path)])])
 
 
@@ -209,19 +238,15 @@ def notify(repo: str, sender: str, to: str, post: str, summary: str, trigger: st
 def stop(repo: str) -> str:
     """叫停：结束后台任务，正在互相通知的那几方也不能再自动往下发。"""
     path = _repo(repo)
-    names = cli.active(path)
+    names = list(dict.fromkeys([*cli.active(path), *waiting.active(path)]))
     rounds.stop(path)
     running = i18n.tr("stop.running", names=i18n.join(names)) if names else i18n.tr("stop.none")
     return i18n.tr("stop.done", running=running)
 
 
-def _desktop() -> Desktop | None:
-    """按当前运行平台返回桌面操作实现；非 Windows 平台返回 ``None``（仅启用跨平台文档与 ``cli`` 能力）。"""
-    if sys.platform != "win32":
-        return None
-    from aichat_mcp.win32 import Win32Desktop
-
-    return Win32Desktop()
+def doctor(repo: str = "", ctx: Context | None = None) -> str:
+    """执行只读环境与项目自检，不修改任何文件或窗口状态。"""
+    return report(_repo(repo) if repo else None, caller=_caller(ctx) if ctx else None, desktop=system.current())
 
 
 def _repo(text: str) -> Path:

@@ -16,7 +16,7 @@
 ## 2. Where the documents are
 
 See the [document map](docs/README.md): who each document is for, what it covers and when it is updated.
-Each side keeps what it did and what it plans in its own folder: backend in `{{backend_folder}}`, frontend in `{{frontend_folder}}`. Each has one plan and a set of work logs, and its other documents go there too. Review material goes into `docs/reviews/`.
+Each side keeps what it did and what it plans in its own folder: {{folders}}. Each has one plan and a set of work logs, and its other documents go there too. Review reports and replies go into `docs/reviews/`.
 For the terms we use, see the [glossary](docs/glossary.md).
 
 ## 3. Rules for everyone
@@ -36,29 +36,38 @@ For the terms we use, see the [glossary](docs/glossary.md).
 - **Structure**: To fill in. State the layers, the direction of dependencies and which layer must not import which.
 - **Deliberate design choices**: To fill in. List what should not be proposed for change, and why.
 
-## 5. Backend
+## 5. What each side is responsible for
 
-- To fill in: the modules the backend is responsible for, and their limits.
+{{each:role}}- **{{side}}**: To fill in: the modules this side is responsible for, and their limits.
 
-## 6. Frontend
+## 6. Who changes which files
 
-- To fill in: the modules the frontend is responsible for, and their limits. In a project without a user interface, describe what this side actually does.
+The owner changes their own code; announce changes to shared files first.
+
+| File | Kept by | What the others may do |
+| --- | --- | --- |
+{{each:role}}| To fill in: code folders of {{side}}; delete this row if there are none | {{side}} | Read only; propose changes in a post |
+| To fill in: types or interface definitions several sides depend on | To fill in | Propose; the owner makes the change once the interface is agreed |
+| Program entry point, dependencies, `README.md` in the root | Shared | Write a post before changing them |
+{{each:folder}}| `{{folder}}` | {{side}} | Read only; report progress and open work in posts |
+| `docs/collab/` | Everyone appends | Posts are append only; anyone may update the index |
+| `tests/`, `tests/README.md` | Each side, for its own tests and rows | — |
+| `docs/reviews/` | The reviewing side adds reports, the others add formal replies | For names see section 9 |
+| `CLAUDE.md`, `AGENTS.md`, `docs/README.md` | Propose first; the user approves | — |
 
 ## 7. Between the sides
 
 | Role | Who | What they do |
 | --- | --- | --- |
 | **User** | — | Makes design decisions, approves this file, accepts work in the real environment, decides when to commit |
-| **Backend** | {{backend}} | Core logic, state and wiring, the meaning of public interfaces |
-| **Frontend** | {{frontend}} | User interface, styling, interface text, wording of API documents and comments |
-| **Reviewer** | {{reviewer}} | Reviews, verifies and suggests; does not change code directly |
+{{each:role}}| **{{side}}** | {{agent}} | {{duty}} |
 
 **Where posts go**: discussions, notices, confirmations and deliveries are appended to `docs/collab/threads/YYYY-MM-DD.md`, one file per day. The [index](docs/collab/threads.md) lists the topics and the files by day and explains how to use them. If the AIChat tools are installed, start a post with `new`: the time, anchor, links and index are written for you and you only fill in the body. Use `notify` once if the other side has to act. After reading a "Review passed" or "Closing" post that leaves nothing for you to do, do not use `notify` again. Without the tools, write the post by hand in the format below, using the current system time to the second. Older posts that only have a date are still recognized.
 
 ```markdown
 <a id="short-anchor"></a>
 
-### YYYY-MM-DD HH:MM:SS · Subject · Backend · Proposal
+### YYYY-MM-DD HH:MM:SS · Subject · {{first}} · Proposal
 
 **{{word:post.topic}}** `YYYY-MM-DD-short-topic`; in a reply, link the previous post.
 
@@ -68,29 +77,14 @@ For the terms we use, see the [glossary](docs/glossary.md).
 
 **{{word:post.next}}**
 
-- Reviewer: what to do, what still has to be confirmed, and which document the conclusion goes into.
+- {{last}}: what to do, what still has to be confirmed, and which document the conclusion goes into.
 ```
 
-- The third part of the heading is the **author**: Backend, Frontend or Reviewer.
+- The third part of the heading is the **author**, always a role name: {{sides}}.
 - The fourth part is the **type**, one of these 8: Proposal, Reply, Confirmation, Notice, Delivery, Review passed, Changes needed, Closing. Put any remarks in the body. Decisions by the user are reported by the side concerned, as "decided by the user on MM-DD".
 - **Next step** has one line per role; leave out roles with nothing to do. To notify someone, there must be a line for them; `notify` checks this.
 - **Append only**: do not change posts by others. If you were wrong, write another post to correct it. Do not change a heading after posting.
 - A **delivery** states which files changed, how interfaces changed, which checks were actually run with their results, and what has not been verified yet.
-
-**Who changes which files** (the owner changes their own code; announce changes to shared files first):
-
-| File | Kept by | What the others may do |
-| --- | --- | --- |
-| To fill in: backend code folders | Backend | Read only; propose changes in a post |
-| To fill in: frontend code folders | Frontend | Read only; propose changes in a post |
-| To fill in: types or interface definitions both sides depend on | To fill in | Propose; the owner makes the change once the interface is agreed |
-| Program entry point, dependencies, `README.md` in the root | Shared | Write a post before changing them |
-| `{{backend_folder}}` | Backend | Read only; report progress and open work in posts |
-| `{{frontend_folder}}` | Frontend | Read only; report progress and open work in posts |
-| `docs/collab/` | Everyone appends | Posts are append only; anyone may update the index |
-| `tests/`, `tests/README.md` | Each side, for its own tests and rows | — |
-| `docs/reviews/` | The reviewer adds reports, both sides add formal replies | For names see section 9 |
-| `CLAUDE.md`, `AGENTS.md`, `docs/README.md` | Propose first; the user approves | — |
 
 **How to change an interface**:
 
@@ -112,6 +106,6 @@ For the terms we use, see the [glossary](docs/glossary.md).
 - **Plan**: change the status and "{{word:plan.turn}}" in the existing row of your main table, fill in the finish date and link the work log. Then update the current state and next item at the top. The format is described at the start of the plan. Change the plan before you write the post: the [progress page](docs/progress.md) is refreshed with the post.
 - **Tests**: update `tests/README.md` when the covered behavior changes.
 - **New volumes**: once a file of posts or work logs has more than 3000 lines, the next entry goes into `YYYY-MM-DD-2.md`, and so on.
-- **Reviews**: each round gets a folder `docs/reviews/YYYY-MM-DD/` named after its start date; add a topic suffix for a second round on the same day. Reports, verifications and formal replies go into the same folder. A reply keeps the file name of the report and adds `_{{backend_mark}}_reply.md` for the backend or `_{{frontend_mark}}_reply.md` for the frontend. Register it in the [review index](docs/reviews/README.md).
+- **Reviews**: each round gets a folder `docs/reviews/YYYY-MM-DD/` named after its start date; add a topic suffix for a second round on the same day. Reports, verifications and formal replies go into the same folder. A reply keeps the file name of the report and adds the `id` of your role, such as `_{{first_id}}_reply.md`; for the `id` see [`roles.json`](docs/collab/roles.json). Register it in the [review index](docs/reviews/README.md).
 - **End of a phase**: move the finished details from the plan into the work log unchanged, and leave only a link in the plan.
 - **Ask before adding a document**: if it fits into an existing one, do not create a new one. Otherwise propose it in a post first, and register it in the [document map](docs/README.md).

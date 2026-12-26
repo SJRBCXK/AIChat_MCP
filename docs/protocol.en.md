@@ -34,7 +34,7 @@ Four core rules:
 ├── AGENTS.md                     # Pointer to CLAUDE.md for AGENTS.md-aware tools
 ├── docs/
 │   ├── README.md                 # Documentation map & Markdown style rules
-│   ├── progress.md               # Auto-generated overview (waiting on you, in progress, recent, open topics)
+│   ├── progress.md               # Auto-generated overview (waiting on you, in progress, planned, paused, recent, open topics)
 │   ├── glossary.md               # Shared terminology
 │   ├── collab/
 │   │   ├── roles.json            # Protocol version, language, and role definitions
@@ -79,7 +79,7 @@ Four core rules:
 Safety & compatibility rules:
 
 - **Stable `id` vs. display `name`**: `id` is immutable and keys machine-local state (`.collab/seen-<id>.json`, `addresses.json`), while `name` is used in post headings and can be renamed without losing local state. Both `id` and `name` must be unique (case-insensitively), and `id` must not contain filename-illegal characters; tools accept either `id` or `name` for `role`, `sender`, and `to`.
-- **Adding new roles**: After adding roles to an existing `roles.json`, run `init` again to scaffold missing `plan.md` and `log/README.md` files from `roles.json` (existing files are untouched) and get exact reminders of rows to add to `CLAUDE.md` and `docs/README.md`.
+- **Flexible initial roles & adding roles later**: On a fresh project, pass any list of `roles` to `init` (`name` and `agent` required; optional `duty`, `folder`, `prefix`, `id`; pass `folder: ""` with an explicit `id` for a role without its own plan/log; omit `roles` for the default trio, each with its own folder). Once `roles.json` exists, passing `roles` to `init` is rejected so existing config is never silently overwritten—edit `roles.json` directly and run `init` again without `roles` to scaffold missing `plan.md` and `log/README.md` files and get exact reminders for `CLAUDE.md` and `docs/README.md`.
 - `plan` and `log` must be relative paths resolving strictly inside the repository root (any path traversal rejects the whole file).
 - Empty `plan` and `log` strings mark a role without its own plan/log (for example, an independent reviewer storing reports under `docs/reviews/`).
 - **Auto-stop switch (optional `auto_stop`)**: Configure `"auto_stop": {"enabled": true, "limit": 30}` at the top level of `roles.json` (also the default when omitted) to cap unattended automatic notices across the project; invalid values raise an explicit error instead of silently falling back.
@@ -98,7 +98,7 @@ Each role's plan holds one main table plus a `Details` section, and the tool agg
 - **Generated overview (`docs/progress.md`)**:
   - Begins with `<!-- aichat:generated -->` (existing handwritten files without this marker are never overwritten); omits timestamps and skips writing when unchanged; on merge conflicts, keep either side and let the next refresh regenerate it.
   - Refreshes automatically on `init`, `new`, and `notify` (never on `check`), or manually via `python -P -m aichat_mcp progress [repo]`. Update your plan before posting so the refresh picks up the latest state.
-  - "Waiting on you" reads strictly from `Waiting on: User` (or localized `role.user`) in plan tables—never guessed from thread prose.
+  - "Waiting on you" reads strictly from `Waiting on: User` (or localized `role.user`) in plan tables—never guessed from thread prose; a dedicated "Paused" section lists paused items together with what they are waiting on.
 - **Details & archiving**: Long specifications live in the `Details` section with stable anchors (e.g., `<a id="b01"></a>`) and can be archived into daily logs once finished.
 
 ### 2.4 Handoff Threads (`docs/collab/threads/`) & Index (`threads.md`)
@@ -167,18 +167,22 @@ Parsing & stability rules:
 | Path | Purpose | Compatibility & Safety |
 | --- | --- | --- |
 | `seen-<id>.json` | Stable keys of posts already read by role `<id>` (survives display-name renames) | First run surfaces the 10 most recent posts from other roles |
-| `addresses.json` | Bound window handles, dedicated `cli` session IDs, or same-app `chat_name` handles | Keyed by role `id`; unknown fields are ignored on load for forward/backward compatibility |
+| `addresses.json` | Bound delivery place (`tab` / `window` / `sidebar` / `desktop` / `cli`), window handle, conversation ID (`conversation`, used to switch back and refocus tabs, standalone windows, and desktop apps, wake from tray, and reconnect after restarts), cloud chat URL (`chat_url`, verified by title without local session files and excluded from `native` messaging), dedicated `cli` session ID, or same-app `chat_name` handle | Keyed by role `id`; unknown fields are ignored on load for forward/backward compatibility |
 | `rounds.json` | Project-wide auto-notify counter, last 200 notice codes (`[aichat:6-char]`), and global `stop` timestamp | `notify` verifies `trigger` against issued codes (background sessions reject `user`); halts at `auto_stop.limit` (default 30); `stop` permanently invalidates prior codes |
 | `cli/` | Background CLI job records (`*.json`, language-neutral state codes), raw logs (`*.log`), and temporary configs | Runs one background job at a time per project (later tasks queue); keeps the 50 most recent jobs/logs outside Git |
+| `waiting/` | Queued desktop notification jobs (`*.json`) handled by a daemon thread in the sending `aichat` process when the user stays busy past 40 s | Ordered per recipient independently of `cli/`, delivering after 5 s idle for up to 30 min; pauses on UAC/full-screen, ends immediately on lock screen, `stop`, sender app exit, or when already read via `check`; reports once on sender's next `check` (never written to `docs/progress.md`) |
 | `write.lock` | Cross-process exclusive write lock | Stale locks older than 60 seconds are reclaimed automatically |
+
+For troubleshooting, call the read-only `doctor` MCP tool or run `python -P -m aichat_mcp doctor [repo]` in a terminal: it inspects the runtime environment, installed apps/windows, and optional repository registrations with strictly zero writes (never creating `.collab/` or `write.lock`) and strips private details so the output is safe to paste into issues.
 
 ---
 
 ## 6. Extending Agents, Language Packs & Workflows
 
-Agent-specific adapters, protocol keywords, messages, and templates live outside the Python code in three directories:
+Agent-specific adapters, window-host rules, protocol keywords, messages, and templates live outside the Python code in four directories:
 
-- `src/aichat_mcp/agents/<app>.json` (built-in: `claude.json`, `codex.json`, `antigravity.json`): per-agent delivery methods, sidebar commands, CLI flags, temporary configs, output rules, and optional `native` session-messaging hints (see [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)); adding or updating an agent requires no Python changes.
+- `src/aichat_mcp/agents/<app>.json` (built-in: `claude.json`, `codex.json`, `antigravity.json`): per-agent MCP `client` ID list (supports `*` wildcards), `conversation` lookup/storage paths, registerable `places` (delivery channel, host, exclusive-window flag `own_window`, title-check flag `titled`, deep-link URI `open`, refocus-by-leaving URI `leave`, origin constraint `made_in`, relayed running-session lookup `running`, cloud chat URL rules `linked`, and focus commands), CLI flags, temporary configs, output rules, and optional `native` session-messaging hints (see [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)); adding or updating an agent requires no Python changes.
+- `src/aichat_mcp/hosts/<host>.json` (built-in: `vscode.json`, `chatgpt.json`, `claude.json`, `antigravity.json`): display name, per-OS window-matching criteria and executable path patterns (`program`, also used to auto-detect the launching host), macOS `.app` bundle names (`apps.darwin`), extension directory patterns (`extensions`), whether titles include the project name (`shows_project`), and active-tab/conversation heading extraction for each chatbox host (see [`src/aichat_mcp/hosts/README.md`](../src/aichat_mcp/hosts/README.md)).
 - `src/aichat_mcp/languages/<lang>/` (built-in: `en/` and `zh-CN/`): shared `messages.json`, `words.json`, and workflow-agnostic starter templates under `template/`.
 - `src/aichat_mcp/workflows/<workflow>/` (built-in: `software/`): `workflow.json` (localized default role names, folders, prefixes), `README.md`, and workflow-specific templates per language that override matching files from the language pack.
 
@@ -188,4 +192,4 @@ Adding a new language requires no code changes:
 2. Optionally translate `messages.json`, `languages/<lang>/template/`, and workflow role names/templates under `workflows/software/` (built-in `en` and `zh-CN` are enforced to remain complete by tests).
 3. Run `python -m pytest -q`; `tests/test_i18n.py` automatically validates key/placeholder parity, cross-language ambiguity, and an end-to-end run for every folder under `languages/`.
 
-Pass `language` to `init` to choose a project's language (defaults to `AICHAT_LANG`, then OS locale, falling back to `en`). The `new` tool uses language-neutral `kind` values across all languages: `post`, `log`, and `plan`.
+Pass `roles` to `init` for custom role lists and `language` to choose a project's language (omitting `language` defaults to `AICHAT_LANG`, then OS locale, falling back to `en`). The `new` tool uses language-neutral `kind` values across all languages: `post`, `log`, and `plan`.

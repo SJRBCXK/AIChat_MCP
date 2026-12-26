@@ -1,7 +1,7 @@
 # {{side}} plan for {{project}}
 
 > Kept by {{side}}. For work logs see the [index]({{log}}/README.md); for discussions see the [posts](../collab/threads.md).
-> One main table, ordered by the date in "{{word:plan.raised}}". New items go to the end and finished items stay where they are. Numbers are stable and never reused. "{{word:plan.order}}" is the sequence shared by both plans; write "—" if it is not scheduled. "{{word:plan.owner}}" is responsible for the item; "{{word:plan.turn}}" is whoever has to act now, a role name or "{{word:role.user}}". Say in one sentence what comes next in "{{word:plan.progress}}", because the [progress page](../progress.md) shows it to the user as it is. Write "{{word:plan.finished}}" as YYYY-MM-DD. Longer text goes into "{{word:plan.details}}" and moves unchanged into the work log of the day when the item is finished.
+> One main table, ordered by the date in "{{word:plan.raised}}". New items go to the end and finished items stay where they are. Numbers are stable and never reused. "{{word:plan.order}}" is the sequence shared by all plans; write "—" if it is not scheduled. "{{word:plan.owner}}" is responsible for the item; "{{word:plan.turn}}" is whoever has to act now, a role name or "{{word:role.user}}". Say in one sentence what comes next in "{{word:plan.progress}}", because the [progress page](../progress.md) shows it to the user as it is. Write "{{word:plan.finished}}" as YYYY-MM-DD. Longer text goes into "{{word:plan.details}}" and moves unchanged into the work log of the day when the item is finished.
 
 **Current state ({{date}})**: the collaboration documents have just been set up.
 

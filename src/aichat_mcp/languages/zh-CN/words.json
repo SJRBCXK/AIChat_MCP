@@ -11,6 +11,9 @@
   "index.open": [
     "进行中的主题"
   ],
+  "init.to_fill": [
+    "待填：负责什么"
+  ],
   "log.day_title": [
     "{date} {role}执行记录"
   ],
@@ -149,8 +152,5 @@
   ],
   "type.reply": [
     "回复"
-  ],
-  "window.workspace": [
-    "工作区"
   ]
 }

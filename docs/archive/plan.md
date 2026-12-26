@@ -1,8 +1,8 @@
 # AIChat_MCP 工作计划
 
-> 两端共同维护。格式沿用 [`CLAUDE.md`](../CLAUDE.md#9-做完一步之后) 第 9 节：一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置，只改状态、填完成日期并链执行记录；编号稳定不重用（`A01` 起）；「排期」为全局执行序号，未排期写 `—`。长方案放正文，完成后原文归档到当日执行记录。
+> 两端共同维护。格式沿用 [`CLAUDE.md`](../../CLAUDE.md#9-做完一步之后) 第 9 节：一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置，只改状态、填完成日期并链执行记录；编号稳定不重用（`A01` 起）；「排期」为全局执行序号，未排期写 `—`。长方案放正文，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-24）**：本文是 12-24 之前的共用计划，不再增加事项。现在每一方在自己的文件夹里维护计划：[后端](backend/backend_plan.md)、[前端](frontend/frontend_plan.md)。
+**当前状态（2026-12-24）**：本文是 12-24 之前的共用计划，不再增加事项。现在每一方在自己的文件夹里维护计划：[后端](../backend/backend_plan.md)、[前端](../frontend/frontend_plan.md)。
 
 ---
 
@@ -12,12 +12,12 @@
 
 | 编号 | 提出 | 事项 | 负责方 | 状态 | 排期 | 完成日期 | 进度／下一步 | 详情／依据 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="a01"></a>A01 | 12-04 | 锁定共享契约（`contracts.py`）、工具 Schema 与投递协议 | 前后端、第三方 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a01-detail) |
-| <a id="a02"></a>A02 | 12-04 | 核心存储与帖子解析（`store/`：SQLite 信箱、endpoints、扫描） | 后端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a02-detail) |
-| <a id="a03"></a>A03 | 12-04 | MCP `stdio` 协议适配层与工具实现（`protocol/`，`mcp==2.3.*`） | 后端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a03-detail) |
-| <a id="a04"></a>A04 | 12-04 | Windows 预填与 Toast 降级出口（`relay/`，修清原型全部缺陷） | 前端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a04-detail) |
-| <a id="a05"></a>A05 | 12-04 | 双 IDE 插件接入样例、`doctor` 自检与使用指南（`cli/`） | 前端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a05-detail) |
-| <a id="a06"></a>A06 | 12-04 | 首期黑盒复验与双插件真实桌面端到端验收 | 第三方、用户 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](backend/backend_plan.md) B02、B03 取代 | [详情](#a06-detail) |
+| <a id="a01"></a>A01 | 12-04 | 锁定共享契约（`contracts.py`）、工具 Schema 与投递协议 | 前后端、第三方 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a01-detail) |
+| <a id="a02"></a>A02 | 12-04 | 核心存储与帖子解析（`store/`：SQLite 信箱、endpoints、扫描） | 后端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a02-detail) |
+| <a id="a03"></a>A03 | 12-04 | MCP `stdio` 协议适配层与工具实现（`protocol/`，`mcp==2.3.*`） | 后端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a03-detail) |
+| <a id="a04"></a>A04 | 12-04 | Windows 预填与 Toast 降级出口（`relay/`，修清原型全部缺陷） | 前端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a04-detail) |
+| <a id="a05"></a>A05 | 12-04 | 双 IDE 插件接入样例、`doctor` 自检与使用指南（`cli/`） | 前端 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a05-detail) |
+| <a id="a06"></a>A06 | 12-04 | 首期黑盒复验与双插件真实桌面端到端验收 | 第三方、用户 | ✖ 取消 | — | 12-24 | 方案简化，由[后端计划](../backend/backend_plan.md) B02、B03 取代 | [详情](#a06-detail) |
 | <a id="a07"></a>A07 | 12-04 | 细化协作初始化模板（`templates/multi-agent-collab-init/` 的 `SKILL.md`、`PROMPT.md`），按 PlotLib 现行规范补全约定细节 | 前后端 | ✅ 完成 | — | 12-04 | 后端改写，前端审核并补英文版；用户定本项目 `CLAUDE.md` 对齐九节 | [执行记录](log/2026-12-04.md#a07细化协作初始化模板2026-12-04) |
 
 ---
@@ -26,7 +26,7 @@
 
 ### <a id="a01-detail"></a>A01 锁定共享契约与工具接口
 
-- 依据 [创世设计基线](reviews/2026-12-04/README.md) 中已达成的 D1～D4 共识，在 `src/aichat_mcp/contracts.py` 明确：
+- 依据 [创世设计基线](../reviews/2026-12-04/README.md) 中已达成的 D1～D4 共识，在 `src/aichat_mcp/contracts.py` 明确：
   - 端点回信地址结构（`role`、`mode`: `window`/`sidebar`、`hwnd`、`title`、`agent`、侧栏聚焦信息、`repo_root`、`updated_at`）；
   - MCP 工具参数与返回结构（`register`、`notify`、`check_inbox`、`ack_inbox`，以及是否保留只读状态查询）；
   - 后端调用 `relay` / `toast` 出口的接口边界与派送状态枚举（`pending` / `prefilled` / `fallback_toast` / `failed`）。

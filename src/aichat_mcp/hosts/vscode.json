@@ -1,0 +1,12 @@
+{
+  "name": "VS Code",
+  "windows": {
+    "win32": {"class": "Chrome_WidgetWin_1", "title": "Visual Studio Code", "program": ["Code.exe", "Code - Insiders.exe"]}
+  },
+  "title": {
+    "separator": " - ",
+    "after_project": [" (Workspace)", " (工作区)"]
+  },
+  "apps": {"darwin": ["Visual Studio Code.app", "Visual Studio Code - Insiders.app"]},
+  "extensions": ".vscode/extensions/{{id}}-*"
+}

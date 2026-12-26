@@ -142,6 +142,13 @@ def drafts(repo: Path, role: str) -> list[Post]:
 
 
 @in_project_language
+def has_read(repo: Path, role_id: str, anchor: str) -> bool:
+    """这一方用 ``check`` 看过这篇帖子没有。"""
+    path = repo / ".collab" / f"seen-{role_id}.json"
+    seen = set(json.loads(read_text(path))) if path.exists() else set()
+    return any(post.anchor == anchor and post.key in seen for post in read_posts(repo))
+
+
 def check(repo: Path, role: str, *, mark_read: bool = True) -> list[Post]:
     """查询其他角色发布且指定角色尚未阅读的往来帖。
 

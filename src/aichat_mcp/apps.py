@@ -1,6 +1,7 @@
-"""每家 Agent 软件自己的设置：一家一个 ``agents/<软件>.json``，这里按键取，如 ``setting("codex", "cli.program")``。
+"""Agent 软件配置加载与模板插值模块：按点分路径读取 ``agents/<软件>.json``。
 
-软件更新改了参数、工具名或输出格式，只改那个文件；加一家就加一个文件，都不用改代码。各个键的意思见 ``agents/README.md``。
+软件升级调整参数、工具名或输出格式，或新增 Agent 适配时，仅需维护对应 JSON 配置，无需改动 Python 代码；
+完整键定义见 ``agents/README.md``。
 """
 
 import json
@@ -25,7 +26,7 @@ def _pack(app: str) -> dict:
 
 
 def look_up(data: object, key: str) -> Any:
-    """按 ``cli.program`` 这样的键一层层往里找，没有就返回 ``None``。"""
+    """按点分键路径（如 ``cli.program``）逐层查找字典值；路径不存在或中途非字典时返回 ``None``。"""
     for part in key.split("."):
         data = data.get(part) if isinstance(data, dict) else None
     return data
@@ -37,16 +38,16 @@ def setting(app: str, key: str, default: Any = None) -> Any:
 
 
 def wording(app: str, key: str, **values: object) -> str:
-    """设置里给 Agent 看的话，按当前语言取，没有就用英文。"""
+    """读取配置中面向 Agent 的多语言提示文本，优先使用当前语言，缺失时回退英文并执行占位插值。"""
     texts = setting(app, key, {})
     return fill(texts.get(i18n.current()) or texts.get(i18n.FALLBACK, ""), values)
 
 
 def fill(value: Any, values: dict[str, Any]) -> Any:
-    """填好设置里的占位，列表和字典也一层层填。
+    """递归填充配置结构中的模板占位符（支持字典、列表与字符串）。
 
-    整个值就是一个 ``{{名字}}`` 时原样换成那个值，可以不是文字；``{{toml:名字}}`` 写成 TOML；``{{posix:名字}}`` 把路径写成正斜杠；
-    ``{{path:相对路径}}`` 是临时配置文件夹 ``folder`` 里的路径。
+    整值为单个 ``{{name}}`` 时保留原始值类型；``{{toml:name}}`` 序列化为 TOML；``{{posix:name}}`` 转为 POSIX 路径；
+    ``{{path:rel}}`` 解析为临时配置目录 ``folder`` 下的完整路径。
     """
     if isinstance(value, dict):
         return {key: fill(item, values) for key, item in value.items()}
@@ -69,7 +70,7 @@ def fill(value: Any, values: dict[str, Any]) -> Any:
 
 
 def toml(value: Any) -> str:
-    """写成 TOML。文字优先用单引号，因为 Windows 的 ``.cmd`` 会弄乱双引号。"""
+    """将配置值序列化为 TOML 字面量；字符串优先使用单引号以规避 Windows ``.cmd`` 对双引号的转义问题。"""
     if isinstance(value, dict):
         return "{" + ", ".join(f"{key}={toml(item)}" for key, item in value.items()) + "}"
     if isinstance(value, list):
@@ -78,7 +79,7 @@ def toml(value: Any) -> str:
 
 
 def merge(mine: Any, ours: Any) -> Any:
-    """把 ``ours`` 加进 ``mine``：字典逐项合并，列表接在后面，其余用 ``ours``。``mine`` 里别的内容都留着；两边类型对不上就报错。"""
+    """将 ``ours`` 递归合入 ``mine``：字典按键合并、列表顺次追加、其余类型由 ``ours`` 覆盖；容器类型冲突时抛出 ``ValueError``。"""
     if isinstance(ours, dict | list) and not isinstance(mine, type(ours) | None):
         raise ValueError(mine)
     if isinstance(ours, dict):

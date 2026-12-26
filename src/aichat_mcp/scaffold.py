@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from aichat_mcp import apps, i18n
+from aichat_mcp import i18n
 from aichat_mcp.project import ROLES_FILE, THREADS, Role, dump_roles, project_language, read_roles, read_text, write_lock, write_text
 
 WORKFLOWS = Path(__file__).parent / "workflows"
@@ -17,27 +17,21 @@ RESERVED = {"collab", "reviews"}
 
 
 def default_roles() -> dict[str, dict]:
-    """工作流默认的角色：``{键: {name, agent, folder, prefix}}``，``folder`` 为空表示没有自己的计划和记录。"""
+    """读取当前工作流的默认角色定义映射（``{id: {name, agent, duty, folder}}``，含各语言本地化文案）。"""
     return json.loads((WORKFLOWS / WORKFLOW / "workflow.json").read_text(encoding="utf-8"))["roles"]
 
 
 def init_project(
     repo: Path,
     name: str,
+    given: list[dict[str, str]] | None = None,
     *,
-    backend: str = "",
-    frontend: str = "",
-    reviewer: str = "",
-    backend_folder: str = "",
-    frontend_folder: str = "",
-    backend_prefix: str = "",
-    frontend_prefix: str = "",
     language: str = "",
 ) -> tuple[list[str], list[str]]:
     """在目标仓库初始化协作文档骨架，仅补齐缺失文件。
 
-    角色的几个参数不写时，用工作流的默认值。项目已经有 ``roles.json`` 时以它为准，参数不起作用，
-    里面新加的角色会补上计划和记录。
+    ``given`` 一方一条，几方都行，各项的意思和不写时怎么办见 ``_new_role``；不传就用工作流默认的几方。
+    项目已经有 ``roles.json`` 时以它为准，再传 ``given`` 会报错；里面新加的角色会补上计划和记录。
     ``language`` 是语言包的名字，不写就用这台电脑的语言；项目已经定过语言时以 ``roles.json`` 为准。
 
     Returns:
@@ -46,43 +40,74 @@ def init_project(
     chosen = i18n.find_language(language) if language else i18n.current()
     if chosen is None:
         raise ValueError(i18n.tr("init.no_pack", language=language, known=i18n.join(i18n.languages())))
-    given = {
-        "backend": {"agent": backend, "folder": backend_folder, "prefix": backend_prefix},
-        "frontend": {"agent": frontend, "folder": frontend_folder, "prefix": frontend_prefix},
-        "reviewer": {"agent": reviewer},
-    }
     with i18n.speaking(chosen), i18n.speaking(project_language(repo)):
-        named = {
-            key: _role(key, default | {field: value for field, value in given[key].items() if value})
-            for key, default in default_roles().items()
-        }
-        if not (repo / ROLES_FILE).exists():
-            sides = [role for role in named.values() if role.plan]
-            if any(len(set(used)) < len(sides) for used in ([s.plan.lower() for s in sides], [s.prefix for s in sides])):
-                raise ValueError(i18n.tr("init.same"))
-            return _init(repo, name, named, list(named.values()))
-        roles = read_roles(repo)
-        _check_new_files(repo, roles)
-        names = {key: set(default["name"].values()) | {key} for key, default in default_roles().items()}
-        # 模板里写明了后端、前端、第三方，项目里有对应的角色就用项目的
-        found = {key: role for role in roles for key in names if names[key] & {role.id, role.name}}
-        return _init(repo, name, named | found, roles)
+        if (repo / ROLES_FILE).exists():
+            if given:
+                raise ValueError(i18n.tr("init.already", file=ROLES_FILE))
+            roles = read_roles(repo)
+            _check_new_files(repo, roles)
+            return _init(repo, name, roles, {})
+        given = given or [{"name": in_current_language(default["name"]), "agent": default["agent"]} for default in default_roles().values()]
+        roles = [_new_role(item) for item in given]
+        _check_different(roles)
+        duties = {role.id: item.get("duty", "") for role, item in zip(roles, given)}
+        return _init(repo, name, roles, duties)
 
 
-def _role(key: str, settings: dict) -> Role:
-    names, folder, prefix = settings["name"], settings["folder"], settings["prefix"]
-    name = names.get(i18n.current()) or names[i18n.FALLBACK]
-    if not folder:
-        return Role(key, name, settings["agent"])
-    if not re.fullmatch(r"[A-Za-z][\w-]*", folder) or folder.lower() in RESERVED:
+def _new_role(given: dict[str, str]) -> Role:
+    """校验并构造新项目的单个角色：``name`` 与 ``agent`` 必填，命中默认角色时自动补全 ``folder`` 与 ``id``。
+
+    ``folder`` 显式为空表示不建独立计划和记录；缺省 ``prefix`` 取文件夹首字母大写，缺省 ``id`` 取小写文件夹名。
+    """
+    for key in ("name", "agent"):
+        if not given[key].strip() or re.search(r"[|·\n]", given[key]):  # 要写进表格和帖子标题
+            raise ValueError(i18n.tr("init.bad_text", key=key, text=given[key]))
+    name = given["name"].strip()
+    key, default = _default_for(name, given.get("id", ""))
+    folder = given.get("folder", default.get("folder"))
+    if folder is None:
+        raise ValueError(i18n.tr("init.no_folder", name=name))
+    if folder and (not re.fullmatch(r"[A-Za-z][\w-]*", folder, re.ASCII) or folder.lower() in RESERVED):
         raise ValueError(i18n.tr("init.bad_folder", folder=folder))
+    id = given.get("id") or key or folder.lower()
+    if not re.fullmatch(r"[A-Za-z][\w-]*", id, re.ASCII):  # 要用在文件名里
+        raise ValueError(i18n.tr("init.bad_id", name=name, id=id))
+    if not folder:
+        return Role(id, name, given["agent"].strip())
+    prefix = given.get("prefix") or folder[0].upper()
     if not re.fullmatch(r"[A-Z]+", prefix):
         raise ValueError(i18n.tr("init.bad_prefix", prefix=prefix))
-    return Role(key, name, settings["agent"], f"docs/{folder}/{folder}_plan.md", f"docs/{folder}/{folder}_log", prefix)
+    return Role(id, name, given["agent"].strip(), f"docs/{folder}/{folder}_plan.md", f"docs/{folder}/{folder}_log", prefix)
+
+
+def _default_for(name: str, id: str) -> tuple[str, dict]:
+    """按角色 ``id`` 或各语言名称匹配工作流默认角色，返回 ``(默认 id, 配置)``；未命中返回空。"""
+    for key, default in default_roles().items():
+        if key == id or name.casefold() in {key, *(text.casefold() for text in default["name"].values())}:
+            return key, default
+    return "", {}
+
+
+def _check_different(roles: list[Role]) -> None:
+    """校验角色列表的显示名、``id``、计划目录（不区分大小写）与编号前缀互不冲突。"""
+    for number, other in enumerate(roles):
+        for one in roles[:number]:
+            if one.plan and one.plan.casefold() == other.plan.casefold():
+                raise ValueError(i18n.tr("init.same_folder", one=one.name, other=other.name))
+            if one.plan and one.prefix == other.prefix:
+                raise ValueError(i18n.tr("init.same_prefix", one=one.name, other=other.name, value=other.prefix))
+            for value in (other.name, other.id):
+                if value.casefold() in (one.name.casefold(), one.id.casefold()):
+                    raise ValueError(i18n.tr("init.same_role", one=one.name, other=other.name, value=value))
+
+
+def in_current_language(texts: dict[str, str]) -> str:
+    """从多语言字典中选择当前语言文本，缺失时回退至默认英文。"""
+    return texts.get(i18n.current()) or texts[i18n.FALLBACK]
 
 
 def _check_new_files(repo: Path, roles: list[Role]) -> None:
-    """``roles.json`` 是手写的，要新建计划和记录的角色先查一遍；文件已经有的不管，原来怎么放都行。"""
+    """校验手工编辑 ``roles.json`` 后待补建计划／记录的角色路径规范与前缀唯一性；已有文件保持兼容不干预。"""
     for role in roles:
         if not (role.plan or role.log) or all((repo / file).exists() for file in (role.plan, role.log) if file):
             continue
@@ -91,12 +116,12 @@ def _check_new_files(repo: Path, roles: list[Role]) -> None:
             raise ValueError(i18n.tr("init.bad_paths", name=role.name))
         if not re.fullmatch(r"[A-Z]+", role.prefix):
             raise ValueError(i18n.tr("init.bad_prefix", prefix=role.prefix))
-        if any(role.prefix == other.prefix and role.plan != other.plan for other in roles):
-            raise ValueError(i18n.tr("init.same_prefix", prefix=role.prefix))
+        if other := next((other for other in roles if role.prefix == other.prefix and role.plan != other.plan), None):
+            raise ValueError(i18n.tr("init.same_prefix", one=other.name, other=role.name, value=role.prefix))
 
 
 def missing_rows(repo: Path) -> list[str]:
-    """新加了角色、但 ``CLAUDE.md`` 和文档地图还没写到的，说明该补什么。这两份归用户定稿，所以不自动改。"""
+    """检查新增角色在 ``CLAUDE.md`` 与 ``docs/README.md`` 中缺失的分工与文档索引行，生成手工补齐提示（不自动修改用户定稿文件）。"""
     def read(file: str) -> str:
         return read_text(repo / file) if (repo / file).exists() else ""
 
@@ -111,9 +136,9 @@ def missing_rows(repo: Path) -> list[str]:
     return lines + ([i18n.tr("init.add_rows"), *dict.fromkeys(rows)] if rows else [])
 
 
-def _init(repo: Path, name: str, named: dict[str, Role], roles: list[Role]) -> tuple[list[str], list[str]]:
-    """``named`` 是模板里点名的几方，``roles`` 是项目里的全部角色。"""
-    files = _build(name, named, roles)
+def _init(repo: Path, name: str, roles: list[Role], duties: dict[str, str]) -> tuple[list[str], list[str]]:
+    """``duties`` 是 ``{角色 id: 负责什么}``，只写进 ``CLAUDE.md``，免得两处不一致。"""
+    files = _build(name, roles, duties)
     if not any((repo / THREADS).glob("*.md")):
         files[f"{THREADS}/.gitkeep"] = ""  # Git 不记录空文件夹
     created, kept = [], []
@@ -130,7 +155,7 @@ def _init(repo: Path, name: str, named: dict[str, Role], roles: list[Role]) -> t
 
 
 def _templates() -> dict[str, Path]:
-    """``{相对路径: 模板文件}``。后面的盖过前面的：缺译文时用英文，工作流有同名文件时用工作流的。"""
+    """收集并按优先级合并模板映射（通用英文 → 通用目标语言 → 工作流英文 → 工作流目标语言，后者覆盖前者）。"""
     languages = (i18n.FALLBACK, i18n.current())
     folders = [i18n.FOLDER / language / "template" for language in languages]
     folders += [WORKFLOWS / WORKFLOW / language for language in languages]
@@ -140,27 +165,33 @@ def _templates() -> dict[str, Path]:
     }
 
 
-def _build(name: str, named: dict[str, Role], roles: list[Role]) -> dict[str, str]:
+def _build(name: str, roles: list[Role], duties: dict[str, str]) -> dict[str, str]:
     """基于模板渲染全部目标文件，返回 ``{相对路径: 文件内容}`` 映射。"""
     now = datetime.now()
     templates = _templates()
     sides = [role for role in roles if role.plan and role.log]
+    folders = {role.id: f"{Path(role.plan).parent.as_posix()}/" for role in sides}
     values = {
         "project": name,
         "date": f"{now:%Y-%m-%d}",
         "time": f"{now:%m-%d %H:%M}",
         "document_rows": "\n".join(_document_rows(templates["side/document_rows.md"], side) for side in sides),
+        "sides": i18n.join(role.name for role in roles),
+        "folders": i18n.join(f"{role.name} `{folders[role.id]}`" for role in sides) or "—",
+        "first": roles[0].name,
+        "first_id": roles[0].id,
+        "last": roles[-1].name,
     }
-    for key, role in named.items():
-        values |= {key: role.agent, f"{key}_mark": _reply_mark(role.agent)}
-        if role.plan:
-            values[f"{key}_folder"] = f"{Path(role.plan).parent.as_posix()}/"
+    each = [
+        {"side": role.name, "agent": role.agent, "duty": _duty(role, duties), "folder": folders.get(role.id, "")}
+        for role in roles
+    ]
     files = {ROLES_FILE: dump_roles(roles, i18n.current())}
     for relative, path in templates.items():
         if not relative.startswith("side/"):
             # 模板源文件名不带前导点，避免其在本仓库执行检查时误生效
             target = "." + relative if relative == "markdownlint.jsonc" else relative
-            files[target] = _fill(path, values)
+            files[target] = _fill(path, values, each)
     for side in sides:
         own = values | {
             "side": side.name,
@@ -179,16 +210,26 @@ def _document_rows(path: Path, side: Role) -> str:
     return _fill(path, links).rstrip("\n")
 
 
-def _reply_mark(agent: str) -> str:
-    """审查回复的文件名后缀，默认就是软件名；有别的习惯叫法的写在 ``reply_mark``。"""
-    mark = re.sub(r"\W+", "_", agent.lower()).strip("_")
-    return apps.setting(mark, "reply_mark", mark)
+def _duty(role: Role, duties: dict[str, str]) -> str:
+    """分工表里「做什么」那一格：用户说的，没说就用默认的，再没有就留着待填。"""
+    said = " ".join(duties.get(role.id, "").split()) or in_current_language(_default_for(role.name, role.id)[1].get("duty", {i18n.FALLBACK: ""}))
+    return said.replace("|", "\\|") or i18n.word("init.to_fill")
 
 
-def _fill(path: Path, values: dict[str, str]) -> str:
-    """填好模板里的占位：``{{word:键}}`` 从 ``words.json`` 取，和代码认的是同一个词；其余从 ``values`` 取。"""
-    def fill(match: re.Match[str]) -> str:
-        kind, _, key = match[1].rpartition(":")
-        return i18n.word(key) if kind == "word" else values[key]
+def _fill(path: Path, values: dict[str, str], each: list[dict[str, str]] | None = None) -> str:
+    """渲染模板中的占位符（``{{word:<key>}}`` 读取 ``words.json`` 首词，其余读取 ``values``）与按角色展开行。
 
-    return re.sub(r"\{\{(.+?)\}\}", fill, path.read_text(encoding="utf-8"))
+    ``{{each:role}}`` 对全部角色逐行展开，``{{each:folder}}`` 仅对拥有独立目录的角色展开。
+    """
+    def fill(text: str, values: dict[str, str]) -> str:
+        def one(match: re.Match[str]) -> str:
+            kind, _, key = match[1].rpartition(":")
+            return i18n.word(key) if kind == "word" else values[key]
+
+        return re.sub(r"\{\{(.+?)\}\}", one, text)
+
+    def repeat(match: re.Match[str]) -> str:
+        return "".join(fill(match[2], values | side) for side in each or [] if match[1] == "role" or side["folder"])
+
+    text = re.sub(r"^\{\{each:(role|folder)\}\}(.*\n)", repeat, path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    return fill(text, values)

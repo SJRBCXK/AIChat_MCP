@@ -1,7 +1,7 @@
-"""进度表：把各方计划和往来帖汇总成 ``docs/progress.md``，让用户一眼看出哪些事在等自己。
+"""总览进度表生成模块：汇总各方计划主表与进行中往来主题，生成 ``docs/progress.md``。
 
-只读计划和帖子，不改它们；这一页随时可以删掉重新生成。
-谁该动手只看计划主表的「轮到」，不从帖子里猜：用户常在聊天里直接答复，帖子里的「请用户确认」会过期。
+本模块仅只读解析计划与往来帖，生成的总览页带有 ``<!-- aichat:generated -->`` 标记且可随时重建；
+「等你处理」严格依据计划主表中的「轮到」列判定，不从帖子正文推断，避免口头答复后产生过期误报。
 """
 
 import posixpath
@@ -23,20 +23,20 @@ STATUSES = {"⬜": "todo", "💬": "talking", "🔨": "doing", "👀": "review",
 
 @dataclass(frozen=True)
 class Item:
-    """计划主表里的一行。"""
+    """从计划主表解析出的单条事项视图。"""
 
-    number: str  # 带链接的编号
+    number: str  # 带详情锚点链接的事项编号
     title: str
-    turn: str  # 现在该谁动手
-    status: str  # STATUSES 里的值，认不出来时为空
+    turn: str  # 当前待办方（「轮到」列为空时回退至负责方）
+    status: str  # STATUSES 归一化状态码，未识别时为空字符串
     status_text: str
-    order: float  # 排期，没排的是无穷大
+    order: float  # 排期序号，未排期时为无穷大
     finished: str
     progress: str
 
 
 def refresh(repo: Path) -> str:
-    """重新生成进度表，内容没变就不写。返回没刷新的原因，成功时为空。"""
+    """按最新计划与往来索引刷新进度表（内容未变时跳过写入）；成功返回空字符串，失败返回原因说明。"""
     try:
         return _refresh(repo)
     except (ValueError, OSError) as error:
@@ -85,6 +85,7 @@ def _page(repo: Path) -> str:
         _table(i18n.tr("progress.busy"), [number, title, turn, status, current],
                [[item.number, item.title, item.turn, item.status_text, item.progress] for item in busy]),
         _table(i18n.tr("progress.planned"), [number, title, turn], [[item.number, item.title, item.turn] for item in todo if item.order < float("inf")]),
+        _table(i18n.tr("progress.paused"), [number, title, current], [[item.number, item.title, item.progress] for item in paused]),
         _table(i18n.tr("progress.recent"), [number, title, i18n.word("plan.finished")],
                [[item.number, item.title, item.finished or "—"] for item in done[:RECENT]]),
         _table(i18n.tr("progress.topics"), [i18n.word("post.topic"), i18n.tr("progress.last_post"), i18n.tr("progress.date")], _topics(repo)),
@@ -99,7 +100,7 @@ def _table(title: str, head: list[str], rows: list[list[str]]) -> str:
 
 
 def _items(repo: Path) -> tuple[list[Item], list[str]]:
-    """各份计划里的事项，以及没读成的计划。"""
+    """汇总全部角色计划中的事项列表及读取失败的提示列表（多角色共用同一计划时去重）。"""
     items, notes = [], []
     for plan in dict.fromkeys(role.plan for role in read_roles(repo) if role.plan):  # 几方共用一份时只读一次
         try:
@@ -157,7 +158,7 @@ def _item(plan: str, text: str, line: str, values: dict[str, str]) -> Item:
 
 
 def _topics(repo: Path) -> list[list[str]]:
-    """索引里还开着的主题，各写最后一帖是谁、什么时候发的。"""
+    """汇总往来索引中仍在进行中的主题及其最后一帖链接与日期。"""
     index = repo / THREADS_INDEX
     lines = read_text(index).splitlines() if index.exists() else []
     begin, end = section(lines, "index.open")
@@ -180,6 +181,6 @@ def _topics(repo: Path) -> list[list[str]]:
 
 
 def _clean(text: str) -> str:
-    """只留文字：链接留下名称，去掉锚点和换行标记。"""
+    """剥离 Markdown 链接语法、HTML 锚点与换行标签，仅保留纯文本用于表格展示。"""
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     return re.sub(r"\s*<br\s*/?>\s*", " ", re.sub(r"</?a\b[^>]*>", "", text)).strip()

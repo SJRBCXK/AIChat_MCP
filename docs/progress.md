@@ -4,15 +4,11 @@
 
 > 由工具从各方计划和往来帖汇总，不要手改；要改就改计划。合并时有冲突，随便留一边，下次会重新生成。
 
-**等你 3 件** · 各方在办 0 件 · 没开始 1 件 · 暂停 2 件 · 做完 9 件
+**等你 0 件** · 各方在办 0 件 · 没开始 1 件 · 暂停 3 件 · 做完 22 件
 
 ## 等你处理
 
-| 编号 | 事项 | 要你做什么 |
-| --- | --- | --- |
-| [B02](backend/backend_plan.md#b02) | `init`、`new`、`check` 三个 MCP 工具 | 装好后实际用一次 |
-| [B03](backend/backend_plan.md#b03) | `register`、`notify`：登记回信地址，把通知送进对方聊天框 | 读完代码说明，同意把 `aichat` 装进三个软件，再实测互相通知 |
-| [B05](backend/backend_plan.md#b05) | `cli` 送法：用命令行接着对方的会话发 | 在 Mac 上发帖、读帖一次，再让两个命令行互发一次 |
+没有。
 
 ## 各方在办
 
@@ -22,20 +18,26 @@
 
 没有。
 
+## 暂停的
+
+| 编号 | 事项 | 进度／下一步 |
+| --- | --- | --- |
+| [B05](backend/backend_plan.md#b05) | `cli` 送法：用命令行接着对方的会话发 | Windows 已通过，还差 Mac；用户的 Mac 上什么都没装，以后有合适的 Mac 再测 |
+| [B07](backend/backend_plan.md#b07) | macOS 上切窗口粘贴 | 九种登记位置都要在 Mac 上重做重试，做完 0/9；接手说明写好了，等有合适的 Mac |
+| [B19](backend/backend_plan.md#b19) | 统一地址和网络通道：跨项目、跨机器也能找到对方 | 用户定以后再考虑，先记下想法 |
+
 ## 最近做完
 
 | 编号 | 事项 | 完成日期 |
 | --- | --- | --- |
-| [B14](backend/backend_plan.md#b14) | 帖子类型固定，「下一步」按角色分条并由 `notify` 检查 | 2026-12-26 |
-| [B13](backend/backend_plan.md#b13) | 源码架构图交给第三方维护，自动发布成网页 | 2026-12-25 |
-| [B12](backend/backend_plan.md#b12) | `native` 送法：用软件自带的会话消息通知 | 2026-12-25 |
-| [B11](backend/backend_plan.md#b11) | 自动停止开关，后台任务按项目排队 | 2026-12-25 |
-| [B10](backend/backend_plan.md#b10) | 角色 `id`、任意角色 `init` 补齐、署名匹配 | 2026-12-25 |
+| [B25](backend/backend_plan.md#b25) | `doctor` 自检：一次查清系统、软件、窗口和路径，输出能直接贴出来 | 2026-12-26 |
+| [B24](backend/backend_plan.md#b24) | 用户一直在操作时，通知怎么送 | 2026-12-26 |
+| [B23](backend/backend_plan.md#b23) | 剪贴板里有图片或文件时也能送，送完原样归还 | 2026-12-26 |
+| [B22](backend/backend_plan.md#b22) | Claude 开成主窗口里的标签页时也能建联 | 2026-12-26 |
+| [B21](backend/backend_plan.md#b21) | 粘贴更稳：认得远程操作，不会贴进别的内容 | 2026-12-26 |
 
 ## 没结束的讨论
 
 | 主题 | 最后一帖 | 日期 |
 | --- | --- | --- |
-| 跨平台（macOS／Linux）与投递方法（`vscode`／`desktop`／`cli`）组合架构、存储选型与兼容性规划 | [第三方 · 复验与交付（通过）](collab/threads/2026-12-24.md#cli-review-pass) | 2026-12-24 |
-| 安全边界加固、MCP 插件合规与 GitHub 开源发布分工（后端逻辑 + 第三方注释／校验／发布） | [第三方 · 复验与交付（通过）](collab/threads/2026-12-24.md#hardening-verify-pass) | 2026-12-24 |
-| 协作工具简化：五个 MCP 工具加一套协作文档模板 | [第三方 · 复验（通过）](collab/threads/2026-12-24.md#notify-review-pass) | 2026-12-24 |
+| Mac 端九种登记位置和接手说明 | [后端 · 通知](collab/threads/2026-12-26.md#mac-handover) | 2026-12-26 |

@@ -38,13 +38,13 @@ class Role:
 
 
 def dump_roles(roles: list[Role], language: str) -> str:
-    """``roles.json`` 的内容：格式版本、项目语言、自动停止的设置和角色。"""
+    """将角色列表、格式版本、项目语言与默认自动停止配置序列化为 ``roles.json`` 文本。"""
     data = {"version": ROLES_VERSION, "language": language, "auto_stop": AUTO_STOP, "roles": [asdict(role) for role in roles]}
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
 def _load_roles(repo: Path) -> dict | None:
-    """读 ``roles.json``；没有就返回 ``None``。最早的格式只有一个角色列表，当时只有中文。"""
+    """加载并校验 ``roles.json`` 结构（兼容早期纯列表格式，默认中文）；文件不存在返回 ``None``。"""
     path = repo / ROLES_FILE
     if not path.exists():
         return None
@@ -63,7 +63,7 @@ def _load_roles(repo: Path) -> dict | None:
 
 
 def project_language(repo: Path) -> str:
-    """项目用哪种语言；还没有 ``roles.json`` 时，用当前语言。"""
+    """解析目标仓库配置的协作语言；尚未初始化 ``roles.json`` 时沿用当前上下文语言。"""
     data = _load_roles(repo)
     if data is None:
         return i18n.current()
@@ -78,7 +78,7 @@ def project_language(repo: Path) -> str:
 def in_project_language[R: (Path, str), **P, T](
     function: Callable[Concatenate[R, P], T],
 ) -> Callable[Concatenate[R, P], T]:
-    """装饰器：第一个参数是项目目录的函数，说话和写文档都用那个项目的语言。"""
+    """装饰器：将首参为项目目录的函数绑定至该项目的语言上下文执行。"""
 
     @functools.wraps(function)
     def wrapped(repo: R, *args: P.args, **kwargs: P.kwargs) -> T:
@@ -89,7 +89,7 @@ def in_project_language[R: (Path, str), **P, T](
 
 
 def auto_stop(repo: Path) -> int:
-    """用户上次开口后，最多自动通知几次；0 表示不自动停。没写就用默认值。"""
+    """读取项目自动停止上限（0 表示关闭自动停止，缺省使用 ``AUTO_STOP`` 默认值，格式错误抛 ``ValueError``）。"""
     given = (_load_roles(repo) or {}).get("auto_stop", {})
     if isinstance(given, dict) and given.keys() <= AUTO_STOP.keys():
         enabled, limit = (AUTO_STOP | given).values()
@@ -99,7 +99,7 @@ def auto_stop(repo: Path) -> int:
 
 
 def read_roles(repo: Path) -> list[Role]:
-    """读 ``docs/collab/roles.json`` 里的全部角色；``id`` 和名字不能重复，计划／日志路径不得越出项目根目录。"""
+    """加载并校验 ``docs/collab/roles.json`` 中的角色列表：确保 ``id``／名称唯一且计划与日志路径严格位于仓库内。"""
     data = _load_roles(repo)
     if data is None:
         raise ValueError(i18n.tr("project.not_set_up", repo=repo, file=ROLES_FILE))
@@ -123,7 +123,7 @@ def read_roles(repo: Path) -> list[Role]:
 
 
 def find_role(repo: Path, name: str) -> Role:
-    """按名字或 ``id`` 找角色。"""
+    """按显示名或稳定 ``id`` 查找已登记角色，未找到时抛出 ``ValueError``。"""
     roles = read_roles(repo)
     for role in roles:
         if name in (role.id, role.name):

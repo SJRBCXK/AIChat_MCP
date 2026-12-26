@@ -34,7 +34,7 @@
 ├── AGENTS.md                     # 指向 CLAUDE.md（兼容读取 AGENTS.md 的客户端）
 ├── docs/
 │   ├── README.md                 # 文档地图与 Markdown 规范
-│   ├── progress.md               # 由工具汇总的进度总表（等你处理、在办、最近完成、未结讨论）
+│   ├── progress.md               # 由工具汇总的进度总表（等你处理、在办、接下来、暂停、最近完成、未结讨论）
 │   ├── glossary.md               # 词汇表
 │   ├── collab/
 │   │   ├── roles.json            # 参与角色与各自计划／记录路径
@@ -79,7 +79,7 @@
 安全与兼容约束：
 
 - **角色 `id` 与显示名**：`id` 固定不变，用于本机状态文件（如 `.collab/seen-<id>.json`、`addresses.json`）；`name` 为显示名与帖子署名，可随时修改而不丢失本机状态。`id` 与 `name` 均不可重复（不区分大小写），`id` 不能包含文件名非法字符；调用工具传 `role`、`sender`、`to` 时传 `id` 或 `name` 均可。
-- **任意新增角色**：往已有 `roles.json` 里新增角色后，再运行一次 `init` 会以 `roles.json` 为准自动为新角色补齐缺失的 `plan.md` 与 `log/README.md`（不覆盖已有文件），并提示需手工在 `CLAUDE.md` 和 `docs/README.md` 中补充的行。
+- **自由建项与后续新增角色**：首次初始化时，可直接向 `init` 传入任意数量与名字的 `roles` 列表（每项含 `name`、`agent` 及可选 `duty`、`folder`、`prefix`、`id`；`folder` 显式写空且提供 `id` 表示无独立计划和记录；省略 `roles` 则使用默认三方，各自带独立文件夹）。项目已有 `roles.json` 后不可再通过 `init` 的 `roles` 参数改写它；要新增角色时，先手工编辑 `roles.json`，再不传 `roles` 跑一次 `init` 自动补齐缺失的 `plan.md` 与 `log/README.md`（不覆盖已有文件），并按提示在 `CLAUDE.md` 和 `docs/README.md` 中补行。
 - `plan`、`log` 必须为相对路径且解析后严格位于目标仓库根目录内（越界路径会整份拒绝）；
 - `plan` 与 `log` 为空字符串表示该角色不维护独立计划和执行记录（如仅做独立审查的第三方，材料归档在 `docs/reviews/`）；
 - **自动停止开关（可选 `auto_stop`）**：可在 `roles.json` 顶层配置 `"auto_stop": {"enabled": true, "limit": 30}`（缺省即为此默认值），控制无人看管时全项目累计自动通知的上限；配置格式错误会直接报错，不会静默回退默认值。
@@ -98,7 +98,7 @@
 - **总览进度表（`docs/progress.md`）**：
   - 开头带 `<!-- aichat:generated -->` 标记（若已有同名手写文件不含此标记，工具不覆盖并提醒）；不写生成时间、内容未变不落盘，多分支合并冲突时随便留一边，下次刷新即重写；
   - 由 `init`、`new`、`notify` 自动刷新（`check` 只读不改动它），纯手改计划后可运行 `python -P -m aichat_mcp progress [目录]` 立即刷新；建议改完计划后再发帖；
-  - 「等你处理」只依据计划主表中「轮到」为「用户」（或 `User`）的活跃事项，不从帖子里猜测，避免已口头答复的旧帖过期误报。
+  - 「等你处理」只依据计划主表中「轮到」为「用户」（或 `User`）的活跃事项，不从帖子里猜测，避免已口头答复的旧帖过期误报；「暂停的」一栏直接列出暂停事项的编号、名称与当前等待原因。
 - **详情与归档**：长方案与验收标准写在文末「详情」一节，并用 `<a id="b01"></a>` 锚点供主表链接；阶段完成后，可将详情原文归档进当日执行记录，主表仅留链接。
 
 ### 2.4 往来帖（`docs/collab/threads/`）与索引（`threads.md`）
@@ -168,18 +168,22 @@
 | 文件／目录 | 用途 | 兼容与安全约定 |
 | --- | --- | --- |
 | `seen-<id>.json` | 按角色 `id` 记录已看过的帖子稳定键（改显示名不丢记录） | 首次使用列出最近 10 帖，不按日期截断 |
-| `addresses.json` | 登记各角色的投递方式、窗口信息、`cli` 专用会话 ID 或同软件会话名 `chat_name` | 按角色 `id` 存储；读取时自动忽略不认识的字段，保证跨版本升级不报错 |
+| `addresses.json` | 登记各角色的投递位置（`tab` / `window` / `sidebar` / `desktop` / `cli`）、窗口信息、对话编号（`conversation`，标签页、独立窗口与桌面软件靠链接切回并聚焦或托盘唤醒、重启后自动重连）、云端对话网址（`chat_url`，本机无会话文件、靠标题核对且不走会话消息）、`cli` 专用会话 ID 或同软件会话名 `chat_name` | 按角色 `id` 存储；读取时自动忽略不认识的字段，保证跨版本升级不报错 |
 | `rounds.json` | 全项目自动通知计数、近期 200 条通知短编号（`[aichat:6位编号]`）与全局叫停时间戳 | `notify` 凭 `trigger` 核对编号归属，后台会话禁填 `user`；达 `auto_stop.limit`（默认 30）即停；`stop` 后旧编号永久作废 |
 | `cli/` | 后台命令行任务状态（`*.json`）、原始输出日志（`*.log`）与临时配置 | 全项目一次只跑一个后台任务、后续自动排队；仅保留最近 50 条任务与日志，高密度输出不污染仓库 |
+| `waiting/` | 用户持续操作超过 40 秒时转入当前 `aichat` 后台线程排队的桌面通知任务（`*.json`） | 按接收方各自按先后排队（与 `cli/` 互不阻塞），停手 5 秒即送，最长等 30 分钟；全屏／UAC 接着等，锁屏、叫停、发通知软件退出或对方已 `check` 看过即结束；结果在发通知方下次 `check` 汇报一次，不写进 `docs/progress.md` |
 | `write.lock` | 多进程写 Markdown 与状态文件时的本地独占锁 | 超 60 秒视为异常遗留锁自动清理 |
+
+排障时可调用只读工具 `doctor` 或在终端运行 `python -P -m aichat_mcp doctor [项目目录]`：只读检查运行环境、各软件与窗口状态以及项目登记情况，严格不创建 `.collab/` 或 `write.lock`，输出剥离隐私信息，可直接贴到 issue 中排障。
 
 ---
 
 ## 6. 扩展软件设置、语言包与工作流
 
-各家软件适配、协作关键词、提示与模板全部与 Python 代码解耦，按三层目录存放：
+各家软件适配、窗口宿主规则、协作关键词、提示与模板全部与 Python 代码解耦，按四层目录存放：
 
-- `src/aichat_mcp/agents/<软件>.json`（内置 `claude.json`、`codex.json`、`antigravity.json`）：各家软件独有的默认送法、侧栏命令、CLI 参数、临时配置、输出解析和同软件会话消息（`native`）配置；新增或升级软件只需增改 JSON，详见 [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)；
+- `src/aichat_mcp/agents/<软件>.json`（内置 `claude.json`、`codex.json`、`antigravity.json`）：各家软件的客户端标识列表（`client`，支持 `*` 通配）、对话编号与存储路径（`conversation`）、可登记位置与通道映射（`places`，含宿主、独占窗口标记 `own_window`、标题核对标记 `titled`、打开链接 `open`、先离开再切回链接 `leave`、来源限定 `made_in`、转发会话按名反查 `running`、云端对话网址规则 `linked` 与聚焦命令）、CLI 参数、临时配置、输出解析和同软件会话消息（`native`）配置；详见 [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)；
+- `src/aichat_mcp/hosts/<宿主>.json`（内置 `vscode.json`、`chatgpt.json`、`claude.json`、`antigravity.json`）：聊天框所在窗口宿主的显示名、按平台窗口识别与可执行路径规则（`program`，同时用于启动进程链自动认来源）、macOS 应用包名（`apps.darwin`）、插件目录规则（`extensions`）、标题是否含项目名（`shows_project`）及当前标签／对话名提取规则；详见 [`src/aichat_mcp/hosts/README.md`](../src/aichat_mcp/hosts/README.md)；
 - `src/aichat_mcp/languages/<语言代码>/`（内置 `zh-CN/` 与 `en/`）：跨工作流共享的 `messages.json`、`words.json` 与通用文档底座 `template/`；
 - `src/aichat_mcp/workflows/<工作流>/`（当前内置 `software/`）：工作流专有的 `workflow.json`（含各语言默认角色名、文件夹、前缀）、`README.md` 及各语言专有模板（覆盖语言包同名文件）。
 
@@ -189,4 +193,4 @@
 2. 如需完整本地化，再按需补齐 `messages.json`、`languages/<语言代码>/template/` 以及 `workflows/software/` 下的角色名与专有模板（内置 `zh-CN` 与 `en` 由测试强制校验齐全）。
 3. 运行 `python -m pytest -q`，`tests/test_i18n.py` 会自动校验键和参数一致性、跨语言无重词歧义及完整端到端流程。
 
-使用 `init` 初始化项目时可通过 `language` 参数指定语言包；省略时依次按 `AICHAT_LANG` 环境变量、系统语言和默认英文（`en`）匹配。`new` 工具统一使用语言无关的 `kind` 参数值：`post`（往来帖）、`log`（执行记录）、`plan`（计划事项）。
+使用 `init` 初始化项目时可通过 `roles` 指定任意角色列表、通过 `language` 指定语言包（省略 `language` 时依次按 `AICHAT_LANG` 环境变量、系统语言和默认英文 `en` 匹配）。`new` 工具统一使用语言无关的 `kind` 参数值：`post`（往来帖）、`log`（执行记录）、`plan`（计划事项）。

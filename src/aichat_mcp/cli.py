@@ -1,11 +1,11 @@
-"""跨平台后台命令行投递模块（``cli`` 通道）：以独立分离进程异步拉起目标 Agent CLI 处理通知。
+"""跨平台后台命令行投递模块（``background`` 通道）：以独立分离进程异步拉起目标 Agent CLI 处理通知。
 
 架构与安全约束：
 - 专用会话隔离：每个角色在每个目标仓库维护独立 CLI 会话，不干扰用户当前在 IDE 中打开的会话；
 - 权限与审核：允许改项目文件、跑命令，由各家自带的自动审核把关；系统太旧、审核用不了时直接放行，并保留用户自己的禁止规则；
 - 各家不同的参数、配置和输出格式都在 ``agents/<软件>.json``，这里不写死；
-- 异步队列与防僵尸：每条通知持久化为 ``.collab/cli/*.json`` 任务及同名 ``.log`` 原始输出，
-  由独立 worker（``python -P -m aichat_mcp.cli <job_path>``）执行并周期刷新心跳，整个项目一次只跑一个。
+- 异步队列：每条通知是 ``.collab/cli/`` 里的一个任务，由 ``jobs`` 排队和启动后台进程，原始输出存在同名 ``.log``；
+  大家共用一个文件夹，同时跑会互相覆盖，所以整个项目一次只跑一个。
 """
 
 import json
@@ -16,69 +16,60 @@ import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import asdict, dataclass, replace
-from datetime import datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from aichat_mcp import apps, i18n, rounds
+from aichat_mcp import apps, i18n, jobs, rounds
 from aichat_mcp.addresses import Address, load_addresses, save_session
-from aichat_mcp.project import in_project_language, project_language, read_roles, read_text, state_folder, write_lock, write_text
+from aichat_mcp.jobs import DONE, FAILED, POLL, RUNNING, SOURCE, STOPPED, WAITING, Job
+from aichat_mcp.project import in_project_language, read_text, state_folder, write_text
+from aichat_mcp.system import Desktop
 
+CHANNEL = "background"  # agents/ 里的位置用这个名字指到这里
 LIMIT = 3600  # 单条后台任务的硬超时上限（秒），防止异常子进程永久驻留
-POLL = 0.5  # 后台 worker 轮询子进程状态与刷新心跳的间隔（秒）
-SILENT = 30  # 任务文件超过该时长（秒）无心跳更新即判定为进程异常退出，不再阻塞后续任务
-KEEP = 50  # .collab/cli/ 目录保留的最近任务与原始日志数量上限
-SOURCE = Path(__file__).parents[1]
-
-WAITING, RUNNING, DONE, FAILED, STOPPED = "waiting", "running", "done", "failed", "stopped"
-
-
-@dataclass(frozen=True)
-class Job:
-    """持久化在 ``.collab/cli/`` 中的单个后台命令行任务记录。"""
-
-    to: str  # 接收方的角色 id
-    post: str  # 关联往来帖锚点
-    text: str  # 投递给目标 CLI 的完整唤醒提示文本
-    sent: float  # 通知送出的时间，叫停时用来判断要不要结束
-    state: str = WAITING  # 当前任务状态（排队／处理中／完成／失败／已停止）
-    began: str = ""  # 实际开始执行时间（MM-DD HH:MM）
-    note: str = ""  # 执行摘要或失败原因（已截断，完整日志见同名 .log 文件）
+QUEUE = jobs.Queue("cli", lambda path: jobs.launch(path, "aichat_mcp.cli"), Job)
 
 
 def find(app: str) -> str:
-    """找命令行程序：环境变量 ``AICHAT_<软件>``、系统 ``PATH``，再到 ``cli.places`` 列的安装位置。"""
+    """解析并返回目标软件 CLI 可执行文件路径。"""
+    return search(app)[0]
+
+
+def search(app: str) -> tuple[str, str]:
+    """按环境变量 ``AICHAT_<软件>``、系统 ``PATH`` 及 ``cli.places`` 顺序查找 CLI，返回 ``(可执行路径, 来源标签)``。"""
     name = apps.setting(app, "cli.program")
     if chosen := os.environ.get(f"AICHAT_{app.upper()}"):
-        return chosen
+        return chosen, f"AICHAT_{app.upper()}"
     if found := shutil.which(name):
-        return found
+        return found, "PATH"
     # 刚装好命令行时，已经开着的软件还看不到新的 PATH，所以再找一遍；靠前的位置优先
     for place in apps.setting(app, "cli.places", []):
         if files := [p for p in Path.home().glob(place) if p.stem == name and p.suffix in ("", ".exe")]:
-            return str(max(files, key=lambda path: path.stat().st_mtime))
+            return str(max(files, key=lambda path: path.stat().st_mtime)), f"~/{place}"
     raise ValueError(i18n.tr("cli.not_found", name=name, variable=f"AICHAT_{app.upper()}"))
 
 
 def unreviewed(app: str) -> bool:
-    """这台电脑的 Windows 版本太旧，这家软件的自动审核用不了。"""
+    """判断当前 Windows 构建号是否低于该软件 CLI 自动审核功能的最低要求。"""
     needed = apps.setting(app, "cli.without_review.windows_build_below", 0)
     return sys.platform == "win32" and sys.getwindowsversion().build < needed
 
 
-def deliver(repo: Path, address: Address, post: str, text: str, sent: float) -> str:
+def registered(address: Address) -> str:
+    review = i18n.tr("register.unreviewed") if unreviewed(address.app) else i18n.tr("register.reviewed")
+    return i18n.tr("register.done_cli", name=address.name, app=address.app, time=address.registered_at, review=review)
+
+
+def send(
+    repo: Path, address: Address, post: str, text: str, *, record: Callable[..., None], desktop: Desktop | None
+) -> str:
     """创建后台任务文件并异步启动独立 worker 进程，调用后立即返回不阻塞 MCP 工具。"""
-    folder = state_folder(repo) / "cli"
-    folder.mkdir(exist_ok=True)
-    for old in sorted(folder.glob("*-*.json"))[:-KEEP]:
-        old.with_suffix(".log").unlink(missing_ok=True)
-        old.unlink(missing_ok=True)
-    path = folder / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{address.id}.json"
-    _save(path, Job(address.id, post, text, sent))
-    _launch(path)
+    find(address.app)  # 没装命令行就在这里报错，不算次数
+    sent = time.time()
+    record(auto=True)
+    QUEUE.add(repo, Job(address.id, post, text, sent))
     return i18n.tr("cli.handed_over", name=address.name)
 
 
@@ -86,7 +77,7 @@ def deliver(repo: Path, address: Address, post: str, text: str, sent: float) -> 
 def status(repo: Path) -> list[str]:
     """汇总各角色最近一条后台任务的执行状态，供 ``check`` 工具展示。"""
     latest, addresses = {}, load_addresses(repo)
-    for path, job in _jobs(repo):
+    for path, job in QUEUE.jobs(repo):
         latest[job.to] = (path, job)
     names = {
         WAITING: i18n.tr("cli.waiting"), RUNNING: i18n.tr("cli.running"), DONE: i18n.tr("cli.done"),
@@ -95,7 +86,7 @@ def status(repo: Path) -> list[str]:
     lines = []
     for path, job in latest.values():
         name = addresses[job.to].name if job.to in addresses else job.to
-        crashed = job.state in (WAITING, RUNNING) and not _alive(path)
+        crashed = job.state in (WAITING, RUNNING) and not jobs.alive(path)
         state = i18n.tr("cli.crashed") if crashed else names[job.state]
         line = i18n.tr("cli.line", name=name, began=job.began or i18n.tr("cli.just_now"), state=state, post=job.post)
         note = job.note if job.state != DONE or len(job.note) <= 60 else job.note[:60] + "…"  # 细节在它发的帖子里
@@ -104,73 +95,18 @@ def status(repo: Path) -> list[str]:
 
 
 def active(repo: Path) -> list[str]:
-    """返回当前处于排队或执行中且心跳存活的任务目标角色列表。"""
-    busy = {job.to for path, job in _jobs(repo) if job.state in (WAITING, RUNNING) and _alive(path)}
-    return [role.name for role in read_roles(repo) if role.id in busy] if busy else []
+    """返回当前存在排队中或运行中后台 CLI 任务的角色显示名列表。"""
+    return QUEUE.active(repo)
 
 
 def run(path: Path) -> None:
-    """后台进程的主流程：轮到自己时跑对方的命令行，做完接着做排在后面的。
-
-    后面的任务本来各有自己的进程，但 Codex 退出时会带走它启动的，所以不能只靠它们；谁先认领归谁做。
-    """
-    repo = path.parents[2]
-    with i18n.speaking(project_language(repo)):
-        following: Path | None = path
-        while following and _run(repo, following):
-            following = next((p for p, job in _jobs(repo) if p > following and job.state == WAITING), None)
-
-
-def _run(repo: Path, path: Path) -> bool:
-    """做一个任务；已经被别的进程认领时返回 ``False``。"""
-    while not _claim(repo, path):
-        if _load(path).state != WAITING:
-            return False
-        path.touch()
-        time.sleep(POLL)
-    job = _load(path)
-    if job.state == STOPPED:
-        return True
-    try:
-        state, note = _work(repo, path, job)
-    except (ValueError, OSError, KeyError) as error:
-        state, note = FAILED, str(error)
-    _save(path, replace(job, state=state, note=" ".join(note.split())[:300]))
-    return True
-
-
-def _claim(repo: Path, path: Path) -> bool:
-    """轮到这个任务时把它改成处理中，已经叫停就改成停止；还没轮到，或被别的进程认领了，返回 ``False``。"""
-    def busy() -> bool:
-        # 大家共用一个文件夹，同时跑会互相覆盖，所以整个项目一次只跑一个；后来的也可能已经先跑了
-        return any(
-            other != path and (job.state == RUNNING or (job.state == WAITING and other < path)) and _alive(other)
-            for other, job in _jobs(repo)
-        )
-
-    if busy() and not rounds.is_stopped(repo, _load(path).sent):
-        return False  # 先不加锁看一眼，免得排队时老占着锁
-    with write_lock(repo):  # 查和改要在同一把锁里，不然两个进程会同时觉得轮到自己
-        job = _load(path)
-        stopped = rounds.is_stopped(repo, job.sent)
-        if job.state != WAITING or (busy() and not stopped):
-            return False
-        _save(path, replace(job, state=STOPPED) if stopped else replace(job, state=RUNNING, began=f"{datetime.now():%m-%d %H:%M}"))
-        return True
-
-
-def _beat(repo: Path, path: Path) -> None:
-    """报平安。排在后面的做完会接手，所以一起报，不然会被当成意外退出、让更晚的插队。"""
-    path.touch()
-    for other, job in _jobs(repo):
-        if other > path and job.state == WAITING:
-            with suppress(FileNotFoundError):
-                os.utime(other)
+    """独立后台 worker 进程入口，消费指定任务文件及其后续排队任务。"""
+    QUEUE.run(path, _work)
 
 
 def _work(repo: Path, path: Path, job: Job) -> tuple[str, str]:
     address = load_addresses(repo).get(job.to)
-    if address is None or address.method != "cli":
+    if address is None or address.place.get("channel") != CHANNEL:
         return STOPPED, i18n.tr("cli.moved")
     session = address.session or (str(uuid.uuid4()) if apps.setting(address.app, "cli.choose_session_id") else "")
     log = path.with_suffix(".log")
@@ -189,7 +125,7 @@ def _work(repo: Path, path: Path, job: Job) -> tuple[str, str]:
             pass  # 它一启动就退出了，原因在日志里
         deadline = time.monotonic() + LIMIT
         while child.poll() is None:
-            _beat(repo, path)
+            QUEUE.beat(repo, path)
             if rounds.is_stopped(repo, job.sent):
                 _kill(child)
                 return STOPPED, ""
@@ -207,7 +143,7 @@ def _work(repo: Path, path: Path, job: Job) -> tuple[str, str]:
 
 
 def _environment() -> dict[str, str]:
-    """后台命令行用的环境变量：去掉外层 Agent 留下的，免得新会话以为自己是它的子会话。"""
+    """构造隔离的 CLI 子进程环境变量：剥离外层 Agent 嵌套标记并注入 ``AICHAT_BACKGROUND=1``。"""
     hidden = [pattern for app in apps.names() for pattern in apps.setting(app, "cli.hidden_env", [])]
     return {
         name: value for name, value in os.environ.items() if not any(fnmatchcase(name, pattern) for pattern in hidden)
@@ -215,7 +151,7 @@ def _environment() -> dict[str, str]:
 
 
 def _command(repo: Path, address: Address, session: str, text: str) -> tuple[list[str], str]:
-    """照这家软件的设置，写好临时配置，拼出启动命令和标准输入。只给这次会话接上 ``aichat``，不改用户的全局配置。"""
+    """按软件配置生成临时 MCP 配置文件并拼装 CLI 启动参数与标准输入，不修改用户全局配置。"""
     settings = apps.setting(address.app, "cli")
     arguments, environment = ["-P", "-m", "aichat_mcp"], {"PYTHONPATH": str(SOURCE), rounds.BACKGROUND: "1"}
     values = {
@@ -236,7 +172,7 @@ def _command(repo: Path, address: Address, session: str, text: str) -> tuple[lis
 
 
 def _with_mine(based_on: str | None, content: dict) -> dict:
-    """临时配置要带上用户自己的规则时，从他的设置文件里取同名的几项，合在一起；用户的文件不动。"""
+    """按需将用户本机配置文件中的同名字段合入临时配置（保留用户原文件只读不动）。"""
     if not based_on:
         return content
     path = Path.home() / based_on
@@ -250,14 +186,14 @@ def _with_mine(based_on: str | None, content: dict) -> dict:
 
 
 def _write_json(path: Path, data: dict) -> None:
-    """内容没变就不写，免得几个角色同时读写时冲突。"""
+    """内容发生变化时才原子落盘，减少多角色并发启动时的磁盘写入竞争。"""
     text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     if not path.exists() or read_text(path) != text:
         write_text(path, text)
 
 
 def _read_log(log: Path, app: str) -> tuple[str, str, bool]:
-    """从命令行的输出里取 ``(会话编号, 最后的回话或出错原因, 是否失败)``。每行一个 JSON，用 ``cli.output`` 里第一条对得上的规则。"""
+    """按 ``cli.output`` 规则逐行解析 JSON Lines 日志，提取 ``(会话 ID, 最终摘要或错误原因, 是否失败)``。"""
     session, said, failed, plain = "", "", False, ""
     for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
@@ -273,7 +209,7 @@ def _read_log(log: Path, app: str) -> tuple[str, str, bool]:
 
 
 def _matches(event: object, when: dict) -> bool:
-    """``when`` 里的每一项都对得上；值写 ``*`` 表示有这一项就行。"""
+    """校验日志事件是否满足 ``when`` 中的全部键值条件（``*`` 表示有这一项就行，空文字也算）。"""
     found = {key: apps.look_up(event, key) for key in when}
     return all(found[key] is not None if value == "*" else found[key] == value for key, value in when.items())
 
@@ -290,47 +226,6 @@ def _kill(child: subprocess.Popen) -> None:
             os.killpg(child.pid, signal.SIGKILL)
     with suppress(subprocess.TimeoutExpired):
         child.wait(10)
-
-
-def _launch(path: Path) -> None:
-    """以脱离父会话的方式启动后台 worker 进程，确保调用方 MCP 进程退出后任务仍继续完成。"""
-    command = [sys.executable, "-P", "-m", "aichat_mcp.cli", str(path)]
-    options: dict = {
-        "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
-        "env": os.environ | {"PYTHONPATH": str(SOURCE)},
-    }
-    if os.name != "nt":
-        subprocess.Popen(command, start_new_session=True, **options)
-        return
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:
-        subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
-    except PermissionError:  # 宿主 Job 对象禁止脱离时降级为新进程组启动
-        subprocess.Popen(command, creationflags=flags, **options)
-
-
-def _jobs(repo: Path) -> Iterator[tuple[Path, Job]]:
-    """按文件命名时间先后遍历 ``.collab/cli/`` 中的全部任务文件。"""
-    for path in sorted((repo / ".collab/cli").glob("*-*.json")):
-        try:
-            yield path, _load(path)
-        except FileNotFoundError:  # 刚好被清理掉
-            continue
-
-
-def _alive(path: Path) -> bool:
-    try:
-        return time.time() - path.stat().st_mtime < SILENT
-    except FileNotFoundError:
-        return False
-
-
-def _load(path: Path) -> Job:
-    return Job(**json.loads(read_text(path)))
-
-
-def _save(path: Path, job: Job) -> None:
-    write_text(path, json.dumps(asdict(job), ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":
