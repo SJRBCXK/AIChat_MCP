@@ -21,10 +21,10 @@
     "This notice was sent by a tool; the user did not write it. When you notify someone next, pass trigger={code}. "
   ],
   "notice.closing": [
-    "Read the post, then act on it following CLAUDE.md."
+    "Read the post, then act on it following CLAUDE.md. After reading a \"Review passed\" or \"Closing\" post that leaves nothing for you to do, do not use notify again."
   ],
   "notice.closing_cli": [
-    "You are {name}, started in the background from the command line. The user is not watching. Read CLAUDE.md and this post before you start.\nWhen you are done, publish the result as a post: start it with the aichat tool new, then fill in the body. Use notify only if the other side has to act next; if there is nothing new, do not notify anyone.\nIf something needs the user's decision, write it under \"Next step\" and stop."
+    "You are {name}, started in the background from the command line. The user is not watching. Read CLAUDE.md and this post before you start.\nWhen you are done, publish the result as a post: start it with the aichat tool new, then fill in the body. Use notify only if the other side has to act next; if there is nothing new, do not notify anyone. After reading a \"Review passed\" or \"Closing\" post that leaves nothing for you to do, do not use notify again.\nIf something needs the user's decision, write it under \"Next step\" and stop."
   ],
   "notice.heading": [
     "[{sender} → {to}] {summary}"
@@ -123,6 +123,33 @@
   ],
   "role.user": [
     "User"
+  ],
+  "type.changes": [
+    "Changes needed",
+    "Changes requested",
+    "Review failed"
+  ],
+  "type.closing": [
+    "Closing"
+  ],
+  "type.confirmation": [
+    "Confirmation"
+  ],
+  "type.delivery": [
+    "Delivery"
+  ],
+  "type.notice": [
+    "Notice"
+  ],
+  "type.passed": [
+    "Review passed",
+    "Approved"
+  ],
+  "type.proposal": [
+    "Proposal"
+  ],
+  "type.reply": [
+    "Reply"
   ],
   "window.workspace": [
     "Workspace"

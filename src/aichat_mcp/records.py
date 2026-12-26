@@ -14,6 +14,9 @@ from aichat_mcp.posts import Post, placeholder, read_posts
 from aichat_mcp.project import THREADS, THREADS_INDEX, Role, find_role, in_project_language, read_text, write_lock, write_text
 
 MAX_LINES = 3000
+TYPES = (
+    "type.proposal", "type.reply", "type.confirmation", "type.notice", "type.delivery", "type.passed", "type.changes", "type.closing",
+)
 COLUMNS = (
     "plan.id", "plan.raised", "plan.item", "plan.owner", "plan.turn", "plan.status", "plan.order", "plan.finished",
     "plan.progress", "plan.source",
@@ -42,8 +45,7 @@ def new_post(
     now = now or datetime.now()
     role = find_role(repo, role).name
     _one_line(title, kind, topic, anchor)
-    if not kind:
-        raise ValueError(i18n.tr("record.no_type"))
+    kind = _type(kind)
     with write_lock(repo):
         posts = read_posts(repo)
         previous = _find(posts, reply_to) if reply_to else None
@@ -257,6 +259,19 @@ def column_keys(head: str) -> list[str]:
     """计划主表的表头各是哪个词（``words.json`` 里的键），各种语言都认；不认识的列为空。"""
     names = {name.casefold(): key for key in COLUMNS for name in i18n.every(key)}
     return [names.get(name.casefold(), "") for name in split_row(head)]
+
+
+def post_types() -> str:
+    """能用的帖子类型，按项目的语言写。"""
+    return i18n.join(i18n.word(key) for key in TYPES)
+
+
+def _type(given: str) -> str:
+    """帖子类型只有几种，近义写法和别的语言都认，写进帖子时统一，读的人才好对照。"""
+    for key in TYPES:
+        if given.strip().casefold() in {option.casefold() for option in i18n.every(key)}:
+            return i18n.word(key)
+    raise ValueError(i18n.tr("record.bad_type", type=given, known=post_types()))
 
 
 def _one_line(title: str, *others: str) -> None:

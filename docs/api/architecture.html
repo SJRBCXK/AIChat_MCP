@@ -48,7 +48,7 @@ code{font:.92em "JetBrains Mono",Consolas,monospace;overflow-wrap:anywhere;color
 <body>
 <header>
 <h1>AIChat_MCP 源码架构图</h1>
-<p>六个工具都从 server.py 进来，它只管参数和回话，真正的活在下面各模块里。src/aichat_mcp 共 15 个模块、约 2700 行，按 2026-12-25 的代码画。</p>
+<p>六个工具都从 server.py 进来，它只管参数和回话，真正的活在下面各模块里。src/aichat_mcp 共 15 个模块、约 2700 行，按 2026-12-26 的代码画。</p>
 </header>
 <section>
 <div id="tools" role="group" aria-label="选一个工具，看它经过哪些模块"></div>
@@ -74,12 +74,12 @@ const X=[0,268,536,804,1072], W=204, R2=304, ROW=34, HEAD=60;
 const M={
  scaffold:{c:0,r:2,t:'init：搭文档',m:[['init_project','选语言、合并角色'],['default_roles','读 workflow.json'],['_templates','四层模板叠在一起'],['_build','生成全部文件内容'],['_fill','填模板里的占位'],['missing_rows','新角色还要手工补哪几行']]},
  progress:{c:1,r:2,t:'生成进度表',m:[['refresh','刷新，失败只回原因'],['_page','拼出整页'],['_read_plan','读一份计划的主表'],['_topics','还开着的主题']]},
- records:{c:2,r:2,t:'new：开帖、记录、计划',m:[['new_post','在当天末尾开一帖'],['new_log','追加一节执行记录'],['new_plan_item','主表加一行、留详情'],['_day_file','找当天文件，满了续卷'],['_with_rows','登记到索引表'],['split_row','拆表格的一行']]},
- delivery:{c:3,r:2,t:'notify：检查后选送法',m:[['notify','查帖子、地址、编号'],['_can_chat','能不能直接发会话消息']]},
+ records:{c:2,r:2,t:'new：开帖、记录、计划',m:[['new_post','在当天末尾开一帖'],['new_log','追加一节执行记录'],['new_plan_item','主表加一行、留详情'],['post_types','列出 8 种类型，给 new 说明用'],['_type','统一帖子类型，别的拒绝'],['_day_file','找当天文件，满了续卷'],['_with_rows','登记到索引表'],['split_row','拆表格的一行']]},
+ delivery:{c:3,r:2,t:'notify：检查后选送法',m:[['notify','查帖子、下一步、地址、编号'],['_can_chat','能不能直接发会话消息']]},
  rounds:{c:4,r:2,t:'防止停不下来',m:[['user_spoke','核对编号，该停就拦'],['record','记下编号和次数'],['mark','通知首尾的编号'],['stop','写下叫停时间'],['is_stopped','这条通知叫停了吗']]},
  data:{c:0,r:3,d:1,n:'随包数据',t:'加一种就加一个文件',m:[['agents/','一家软件一个 JSON'],['languages/','messages、words、共用模板'],['workflows/software/','编程的角色和专有模板']]},
  apps:{c:0,r:3,dy:200,t:'各家软件的设置，按键取',m:[['setting','取一项，如 cli.program'],['wording','告诉 Agent 怎么发消息'],['fill','填启动参数里的占位'],['merge','合上用户自己的规则']]},
- posts:{c:1,r:3,t:'check：读帖子',m:[['check','别人发的、没看过的'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
+ posts:{c:1,r:3,t:'check：读帖子',m:[['check','别人发的、没看过的'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['asks','「下一步」有没有点名谁'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
  vscode:{c:2,r:3,t:'粘贴到 VS Code 聊天框',m:[['deliver','等用户停手再开始'],['_paste','切窗口、粘贴'],['_run_command','借命令面板找侧栏'],['_check_and_send','核对一致才回车'],['_read_back','全选复制读回来'],['_press','确认窗口没变再按键'],['_BorrowedClipboard','借用并还原剪贴板']]},
  addresses:{c:3,r:3,t:'register：回信地址',m:[['register','登记窗口或命令行'],['load_addresses','读全部地址'],['locate','找到还开着的窗口'],['save_session','记下专用会话编号'],['in_project','标题是不是这个项目']]},
  cli:{c:4,r:3,t:'后台跑对方的命令行',m:[['find','找到命令行程序'],['deliver','写任务、马上返回'],['_launch','启动独立后台进程'],['run','后台进程：做完接着做下一个'],['_work','跑命令行、管超时'],['_command','拼三家各自的命令'],['_read_log','从输出里读结果'],['_kill','连子进程一起结束'],['status','给 check 看进展'],['active','哪些还在跑']]},
@@ -107,7 +107,7 @@ const E={
  'progress-records':[[[472,R2+26],[536,R2+26]],'拆表格',503,R2+18],
  'progress-posts':[[[330,bot('progress')],[330,R3]],'查最后一帖',330,R3-86],
  'records-posts':[[[600,bot('records')],[600,R3-42],[430,R3-42],[430,R3]],'查上一帖',512,R3-49],
- 'delivery-posts':[[[804,R2+44],[758,R2+44],[758,R3-18],[504,R3-18],[504,R3+30],[472,R3+30]],'按锚点找帖',650,R3-13],
+ 'delivery-posts':[[[804,R2+44],[758,R2+44],[758,R3-18],[504,R3-18],[504,R3+30],[472,R3+30]],'找帖、查下一步',650,R3-13],
  'delivery-vscode':[[[804,R2+82],[784,R2+82],[784,R3+30],[740,R3+30]],'粘贴',784,R2+150],
  'delivery-addresses':[[[870,bot('delivery')],[870,R3]],'取地址、找窗口',870,R3-58],
  'delivery-rounds':[[[1008,R2+26],[1072,R2+26]],'核对编号',1041,R2+18],
@@ -129,7 +129,7 @@ const T={
   s:['`server._repo` 确认项目路径是存在的完整路径。','`scaffold.init_project` 定下语言。新项目用 `default_roles` 读默认角色，再换上你指定的名字和文件夹；已经有 roles.json 就以它为准，给新加的角色补文件。','`_templates` 把模板叠起来，后面的盖过前面的：共用英文、共用本语言、工作流英文、工作流本语言。','`_build` 和 `_fill` 填好占位，得到每个文件的内容。','`project.write_lock` 加锁，只写还不存在的文件。','`progress.refresh` 生成 docs/progress.md；`missing_rows` 说明 CLAUDE.md 和文档地图还要手工补哪几行。']},
  new:{d:'开一条帖子、执行记录或计划事项，正文留给 Agent 填',e:['s-records','records-posts','s-progress','progress-posts','progress-records','project-docs','project-collab'],
   m:['records.*','posts.read_posts','posts._posts_in','posts.placeholder','progress.refresh','progress._page','progress._read_plan','progress._topics','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`server.new` 按类型分给 `new_post`、`new_log` 或 `new_plan_item`。','加锁后，`new_post` 用 `posts.read_posts` 找到要回复的那一帖，沿用它的主题号。','`_day_file` 找到当天的文件，超过 3000 行就换下一卷。','写好时间、锚点、链接和「待写」占位；`_with_rows` 算好索引要加的行。','全部算完才用 `write_text` 落盘，前面出错就一个字都不写。','返回占位在哪，由 Agent 自己填正文；最后刷新进度表。']},
+  s:['`server.new` 按类型分给 `new_post`、`new_log` 或 `new_plan_item`。','`new_post` 先用 `_type` 把帖子类型统一成 8 种之一，别的写法直接拒绝；加锁后用 `posts.read_posts` 找到要回复的那一帖，沿用它的主题号。','`_day_file` 找到当天的文件，超过 3000 行就换下一卷。','写好时间、锚点、链接和「待写」占位；`_with_rows` 算好索引要加的行。','全部算完才用 `write_text` 落盘，前面出错就一个字都不写。','返回占位在哪，由 Agent 自己填正文；最后刷新进度表。']},
  check:{d:'列出没看过的帖子、没写完的草稿和后台任务的进展',e:['s-posts','s-cli','project-docs','project-collab'],
   m:['posts.check','posts.drafts','posts._writer','posts.read_posts','posts._posts_in','posts.placeholder','cli.status','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
   s:['`posts.read_posts` 读出全部往来帖，`_posts_in` 从 Markdown 里认出标题、作者、主题和下一步。','`posts.check` 对照 .collab/ 里的 seen 文件，挑出别人发的、没看过的，再记成已看；署名是谁由 `_writer` 认。','`posts.drafts` 找出自己开了头、还没填正文的帖子。','`cli.status` 汇总每个角色最近一条后台任务。']},
@@ -137,8 +137,8 @@ const T={
   m:['apps.*','data.agents/','addresses.register','addresses.load_addresses','addresses.in_project','system.Desktop','system.Window','win32.Win32Desktop','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
   s:['`server._desktop` 看系统：Windows 上给出 `Win32Desktop`，别的系统没有，只能用 cli。','`addresses.register` 确认角色存在、这个软件支持这种送法。','这家软件支持哪些送法，从 `agents/` 里它的 JSON 取。选 cli：不碰窗口，直接登记。','选 window 或 sidebar：列出 VS Code 窗口，用 `in_project` 按标题筛；没有或不止一个就报错，不猜。','存进 .collab/addresses.json；填了 `chat_name` 的，同一款软件的角色可以直接给它发会话消息。']},
  notify:{d:'把一条通知送给对方，只有它会动别的软件',e:['s-delivery','apps-data','delivery-posts','delivery-addresses','delivery-rounds','delivery-vscode','delivery-cli','cli-addresses','cli-rounds','vscode-addresses','vscode-system','addresses-system','win32-system','s-win32','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['apps.*','data.agents/','delivery.*','posts.read_posts','posts._posts_in','addresses.load_addresses','addresses.locate','addresses.save_session','addresses.in_project','rounds.user_spoke','rounds.record','rounds.mark','rounds.is_stopped','vscode.*','cli.find','cli.deliver','cli._launch','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','win32.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`delivery.notify` 确认帖子存在、正文写完了、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','双方是同一款软件、对方登记了会话名：工具只写好通知，由 Agent 用自带的工具发（`_can_chat`）。','对方用 cli：`cli.deliver` 写任务文件、启动后台进程，马上返回。整个项目一次只跑一个，后面的事见下图。','对方用 window 或 sidebar：`addresses.locate` 找到窗口，`vscode.deliver` 等用户停手 3 秒再开始。','`_paste` 切窗口、粘贴；这之前用户动了键鼠，就让开，等 5 秒再来。','`_check_and_send` 全选复制读回来比对，一字不差、并且打开了自动发送，才按回车。','`rounds.record` 记下新编号和次数，最后刷新进度表。cli 是先记再送，免得对方回得太快。']},
+  m:['apps.*','data.agents/','delivery.*','posts.read_posts','posts._posts_in','posts.asks','addresses.load_addresses','addresses.locate','addresses.save_session','addresses.in_project','rounds.user_spoke','rounds.record','rounds.mark','rounds.is_stopped','vscode.*','cli.find','cli.deliver','cli._launch','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','win32.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+  s:['`delivery.notify` 确认帖子存在、正文写完了、`posts.asks` 查到「下一步」点名了对方、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','双方是同一款软件、对方登记了会话名：工具只写好通知，由 Agent 用自带的工具发（`_can_chat`）。','对方用 cli：`cli.deliver` 写任务文件、启动后台进程，马上返回。整个项目一次只跑一个，后面的事见下图。','对方用 window 或 sidebar：`addresses.locate` 找到窗口，`vscode.deliver` 等用户停手 3 秒再开始。','`_paste` 切窗口、粘贴；这之前用户动了键鼠，就让开，等 5 秒再来。','`_check_and_send` 全选复制读回来比对，一字不差、并且打开了自动发送，才按回车。','`rounds.record` 记下新编号和次数，最后刷新进度表。cli 是先记再送，免得对方回得太快。']},
  stop:{d:'叫停后台任务和自动往来',e:['s-rounds','s-cli','cli-rounds','project-collab'],
   m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
   s:['`cli.active` 看看现在有谁在跑，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台进程每 0.5 秒用 `is_stopped` 看一次，发现叫停就用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},

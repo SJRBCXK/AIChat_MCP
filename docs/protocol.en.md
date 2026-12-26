@@ -116,11 +116,16 @@ Threads are appended to `docs/collab/threads/YYYY-MM-DD.md` and roll over to `YY
 
 **Impact and verification** Affected files, compatibility, and checks actually run.
 
-**Next step** Who does what next and what needs human confirmation.
+**Next step**
+
+- Role: what to do next and what needs human confirmation.
 ```
 
 Parsing & stability rules:
 
+- **Fixed 8 post types**: The fourth heading segment must be one of `Proposal`, `Reply`, `Confirmation`, `Notice`, `Delivery`, `Review passed`, `Changes needed`, or `Closing` (with localized equivalents in each language pack); extra remarks belong in the body. `new` accepts common aliases and other languages' names and normalizes them to the project language's canonical label.
+- **Per-role `Next step` checked by `notify`**: List one role per line under `**Next step**` (for example, `- Role: what to do`; combined lines and parenthetical notes are recognized; omit roles with nothing to do). Before sending, `notify` verifies that the target post explicitly names the recipient under `Next step` and refuses to send otherwise.
+- **Anti-loop rule**: After reading a `Review passed` or `Closing` post that leaves nothing for you to do, do not call `notify` again (working alongside `auto_stop` to stop runaway notice chains).
 - **Format-invariant anchors & timestamps**: Dates (`YYYY-MM-DD HH:MM:SS` or legacy `YYYY-MM-DD`), the `·` separator, `<a id="..."></a>` anchors, and filenames stay untranslated so sorting and cross-file links remain universal across languages.
 - **Fenced code safety**: Headings inside fenced code blocks (```` ``` ````) are ignored.
 - **Stable read keys**: Unread tracking uses `filename|heading|repeat_index`, not line numbers or body hashes, so formatting cleanups never trigger duplicate alerts.

@@ -21,10 +21,10 @@
     "这是工具送来的通知，不是用户说的话。接着通知别人时，trigger 填 {code}。"
   ],
   "notice.closing": [
-    "请读帖后按 CLAUDE.md 处理。"
+    "请读帖后按 CLAUDE.md 处理。读完「复验通过」或「结项」帖，没有要你接着做的事，就不要再用 notify。"
   ],
   "notice.closing_cli": [
-    "你是{name}，由后台命令行叫醒，用户不在旁边。先读 CLAUDE.md 和这条帖子，再动手。\n做完把结果发成帖子（用 aichat 的 new 开头，再填正文）。需要对方接着处理才用 notify；没有新的事就不要再通知。\n要用户拿主意的，写进「下一步」，然后停下。"
+    "你是{name}，由后台命令行叫醒，用户不在旁边。先读 CLAUDE.md 和这条帖子，再动手。\n做完把结果发成帖子（用 aichat 的 new 开头，再填正文）。需要对方接着处理才用 notify；没有新的事就不要再通知。读完「复验通过」或「结项」帖，没有要你接着做的事，就不要再用 notify。\n要用户拿主意的，写进「下一步」，然后停下。"
   ],
   "notice.heading": [
     "【{sender} → {to}】{summary}"
@@ -121,6 +121,34 @@
   ],
   "role.user": [
     "用户"
+  ],
+  "type.changes": [
+    "复验待修",
+    "复验不通过",
+    "复验未通过",
+    "退回"
+  ],
+  "type.closing": [
+    "结项"
+  ],
+  "type.confirmation": [
+    "确认"
+  ],
+  "type.delivery": [
+    "交付"
+  ],
+  "type.notice": [
+    "通知"
+  ],
+  "type.passed": [
+    "复验通过",
+    "复验（通过）"
+  ],
+  "type.proposal": [
+    "提议"
+  ],
+  "type.reply": [
+    "回复"
   ],
   "window.workspace": [
     "工作区"

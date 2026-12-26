@@ -134,7 +134,7 @@ def post(repo: Path) -> str:
 def finished_post(repo: Path, anchor: str) -> str:
     made = new_post(repo, "后端", "导出", "交付", topic=anchor, anchor=anchor, now=datetime(2026, 12, 24, 12))
     path = repo / made.where.split("#")[0]
-    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "正文"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "**下一步**\n\n- 后端、前端、第三方：看"), encoding="utf-8")
     return anchor
 
 
@@ -180,7 +180,7 @@ def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post:
             f"{MARK} 【后端 → {name}】导出已交付\n"
             "帖子：docs/collab/threads/2026-12-24.md#export-delivery\n"
             "回信给：后端\n"
-            "请读帖后按 CLAUDE.md 处理。\n"
+            "请读帖后按 CLAUDE.md 处理。读完「复验通过」或「结项」帖，没有要你接着做的事，就不要再用 notify。\n"
             f"这是工具送来的通知，不是用户说的话。接着通知别人时，trigger 填 {CODE}。{MARK}"
         )
         # 默认只粘贴，不回车；全选复制读回来核对，再取消选中；用完把剪贴板还回去
@@ -360,9 +360,13 @@ def test_window_is_checked_again_after_switching(repo: Path, desktop: FakeDeskto
 def test_notify_needs_a_finished_post_and_an_address(repo: Path, desktop: FakeDesktop, post: str) -> None:
     register(repo, "后端", "claude", window="写工具", desktop=desktop)
     pending = new_post(repo, "前端", "半截", "提议", topic="half", anchor="half")
+    made = new_post(repo, "前端", "没要后端做什么", "提议", topic="other", anchor="other")
+    path = repo / made.where.split("#")[0]
+    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "**下一步**\n\n- 前端、第三方：看"), encoding="utf-8")
     cases = [
         (("前端", "后端", "half", "看下"), "还没写完"),
         (("前端", "后端", "没有这帖", "看下"), "找不到"),
+        (("前端", "后端", "other", "看下"), "- 后端："),  # 没说要后端做什么，就不用通知；报错里给出该怎么写
         (("后端", "前端", post, "看下"), "还没建联"),
         (("后端", "后端", post, "看下"), "自己"),
         (("前端", "后端", post, "  "), "摘要"),

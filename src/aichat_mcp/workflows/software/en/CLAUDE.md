@@ -53,7 +53,7 @@ For the terms we use, see the [glossary](docs/glossary.md).
 | **Frontend** | {{frontend}} | User interface, styling, interface text, wording of API documents and comments |
 | **Reviewer** | {{reviewer}} | Reviews, verifies and suggests; does not change code directly |
 
-**Where posts go**: discussions, notices, confirmations and deliveries are appended to `docs/collab/threads/YYYY-MM-DD.md`, one file per day. The [index](docs/collab/threads.md) lists the topics and the files by day and explains how to use them. If the AIChat tools are installed, start a post with `new`: the time, anchor, links and index are written for you and you only fill in the body. Use `notify` once if the other side has to act. Without the tools, write the post by hand in the format below, using the current system time to the second. Older posts that only have a date are still recognized.
+**Where posts go**: discussions, notices, confirmations and deliveries are appended to `docs/collab/threads/YYYY-MM-DD.md`, one file per day. The [index](docs/collab/threads.md) lists the topics and the files by day and explains how to use them. If the AIChat tools are installed, start a post with `new`: the time, anchor, links and index are written for you and you only fill in the body. Use `notify` once if the other side has to act. After reading a "Review passed" or "Closing" post that leaves nothing for you to do, do not use `notify` again. Without the tools, write the post by hand in the format below, using the current system time to the second. Older posts that only have a date are still recognized.
 
 ```markdown
 <a id="short-anchor"></a>
@@ -66,11 +66,14 @@ For the terms we use, see the [glossary](docs/glossary.md).
 
 **{{word:post.impact}}** The files involved, compatibility, how it will be accepted, or the actual results.
 
-**{{word:post.next}}** Who does what, what still has to be confirmed, and which document the conclusion goes into.
+**{{word:post.next}}**
+
+- Reviewer: what to do, what still has to be confirmed, and which document the conclusion goes into.
 ```
 
 - The third part of the heading is the **author**: Backend, Frontend or Reviewer.
-- The fourth part is the **type**: Proposal, Reply, Confirmation, Notice, Delivery, Review or Closing. Decisions by the user are reported by the side concerned, as "decided by the user on MM-DD".
+- The fourth part is the **type**, one of these 8: Proposal, Reply, Confirmation, Notice, Delivery, Review passed, Changes needed, Closing. Put any remarks in the body. Decisions by the user are reported by the side concerned, as "decided by the user on MM-DD".
+- **Next step** has one line per role; leave out roles with nothing to do. To notify someone, there must be a line for them; `notify` checks this.
 - **Append only**: do not change posts by others. If you were wrong, write another post to correct it. Do not change a heading after posting.
 - A **delivery** states which files changed, how interfaces changed, which checks were actually run with their results, and what has not been verified yet.
 

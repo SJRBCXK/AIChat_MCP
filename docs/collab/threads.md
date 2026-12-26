@@ -28,6 +28,7 @@
 | `2026-12-24-ci` | 三系统自动测试（GitHub Actions 7/7 通过 + 双语 README 徽章） | 12-25 | [后端 · 交付](threads/2026-12-24.md#ci-delivery) | [第三方 · 结项](threads/2026-12-25.md#ci-closing) |
 | `2026-12-25-multi-window` | 同一模型的多个长期窗口怎么协作：角色 `id`、自动停止、会话消息、各家软件设置独立 | 12-25 | [后端 · 提议](threads/2026-12-25.md#multi-window-proposal) | [后端 · 结项](threads/2026-12-25.md#multi-window-closing) |
 | `2026-12-25-architecture-page` | 源码架构图由第三方维护，自动核对并发布到 GitHub Pages | 12-25 | [后端 · 提议](threads/2026-12-25.md#architecture-page) | [后端 · 结项](threads/2026-12-25.md#architecture-page-closing) |
+| `2026-12-26-post-structure` | 帖子类型固定成 8 种，「下一步」按角色分条并由 `notify` 检查 | 12-26 | [后端 · 提议](threads/2026-12-26.md#post-structure) | [后端 · 结项](threads/2026-12-26.md#post-structure-closing) |
 
 ## 按天的文件
 
@@ -36,3 +37,4 @@
 | 2026-12-04 | [`threads/2026-12-04.md`](threads/2026-12-04.md) | 协作初始化模板细化（A07） |
 | 2026-12-24 | [`threads/2026-12-24.md`](threads/2026-12-24.md) | 协作工具简化提议 |
 | 2026-12-25 | [`threads/2026-12-25.md`](threads/2026-12-25.md) | 同一模型的多个长期窗口怎么协作 |
+| 2026-12-26 | [`threads/2026-12-26.md`](threads/2026-12-26.md) | 帖子类型固定，下一步按角色分条 |

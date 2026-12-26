@@ -26,7 +26,7 @@ def create_server() -> MCPServer:
             "tool.init", languages=i18n.join(i18n.languages()),
             agents=i18n.join(role["agent"] for role in scaffold.default_roles().values()),
         ),
-        new: i18n.tr("tool.new"), check: i18n.tr("tool.check"), register: _describe_register(),
+        new: i18n.tr("tool.new", types=records.post_types()), check: i18n.tr("tool.check"), register: _describe_register(),
         notify: i18n.tr("tool.notify"), stop: i18n.tr("tool.stop"),
     }
     server = MCPServer("aichat", instructions=i18n.tr("tool.instructions"))

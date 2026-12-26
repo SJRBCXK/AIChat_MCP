@@ -36,7 +36,7 @@ def write_post(repo: Path, role: str, author: str = "") -> str:
     """发一帖并填好正文；``author`` 是手写时可能用的别的署名。"""
     made = new_post(repo, role, "试验", "提议", topic="try")
     file, anchor = made.where.split("#")
-    text = (repo / file).read_text(encoding="utf-8").replace(made.placeholder, "正文")
+    text = (repo / file).read_text(encoding="utf-8").replace(made.placeholder, "**下一步**\n\n- 后端、前端、第三方：看")
     if author:
         head, _, tail = text.rpartition(f"· {role} ·")
         text = f"{head}· {author} ·{tail}"

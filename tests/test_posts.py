@@ -6,12 +6,39 @@ from pathlib import Path
 
 import pytest
 
-from aichat_mcp.posts import check, drafts, read_posts
+from aichat_mcp.posts import asks, check, drafts, read_posts
+from aichat_mcp.project import Role
 from aichat_mcp.records import new_post
 
 
 def titles(posts: list) -> list[str]:
     return [p.title.split(" · ")[1] if " · " in p.title else p.title for p in posts]
+
+
+def test_next_step_names_who_has_to_act() -> None:
+    roles = [Role(id, name, "Claude", "", "", "") for id, name in (("backend", "后端"), ("tests", "后端-测试"), ("reviewer", "第三方"), ("web", "前端"), ("app", "前端/移动端"))]
+    cases = {
+        "**下一步**\n- 第三方：复验 B12\n- 用户：看一眼": {"reviewer"},
+        "**下一步**\n\n* **第三方**: 复验\n1. `backend`：改": {"reviewer", "backend"},
+        "**下一步** 第三方：复验": {"reviewer"},
+        "**Next step:** reviewer: verify": {"reviewer"},
+        "**下一步**\n- 后端、第三方（有空时：看看）：都看": {"backend", "reviewer"},
+        "**下一步**\n- 后端（先问用户、第三方）：改": {"backend"},
+        "**下一步**\n- backend and reviewer: look": {"backend", "reviewer"},
+        "**下一步**\n- 后端-测试：跑一遍": {"tests"},
+        "**下一步**\n- 前端/移动端：接线": {"app"},
+        "**下一步**\n- 后端：1) 改完请第三方：看": {"backend"},
+        "**下一步**\n- 后端、前端/移动端：接线": {"backend", "app"},  # 名字里有分隔符，合写时也不能拆开
+        "**下一步**\n- BACKEND AND 第三方 (soon), 运维：看": {"backend", "reviewer"},
+        "**下一步**\n- 运维（问过用户、后端、第三方）：改": set(),
+        # 名字前后有别的话，是在说这个角色，不是要它做事
+        "**下一步**\n- 第三方 暂无：见上\n- Reviewer does not need to act: closed.\nbackend finished. Note: done\n- Wait for backend: soon": set(),
+        "**下一步** 等第三方复验。": set(),
+        "**下一步**\n- 无": set(),
+        "": set(),
+    }
+    for text, wanted in cases.items():
+        assert {role.id for role in roles if asks(roles, text, role)} == wanted, text
 
 
 def test_reads_handwritten_headings(repo: Path) -> None:

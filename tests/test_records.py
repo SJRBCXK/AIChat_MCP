@@ -90,6 +90,13 @@ def test_plan_item_continues_numbering(repo: Path) -> None:
     assert text.index("## 4. 详情") < text.index('<a id="l02"></a>') < text.index(item.placeholder)
 
 
+def test_post_types_are_written_the_same_way(repo: Path) -> None:
+    """近义的写法和别的语言都认，写进帖子时统一。"""
+    for given, written in (("交付", "交付"), ("复验（通过）", "复验通过"), ("退回", "复验待修"), (" changes requested ", "复验待修"), ("Closing", "结项")):
+        new_post(repo, "第三方", "甲", given, topic="a", now=NOW)
+        assert read_posts(repo)[-1].title.endswith(f" · 第三方 · {written}"), given
+
+
 def test_wrong_input_is_rejected_without_writing(repo: Path) -> None:
     # 有一条没锚点的老帖，空锚点不能错配到它
     (repo / "docs/collab/threads/2026-12-24.md").write_text("### 2026-12-24 · 老帖 · 前端 · 提议\n", encoding="utf-8")
@@ -102,6 +109,9 @@ def test_wrong_input_is_rejected_without_writing(repo: Path) -> None:
         (lambda: new_post(repo, "后端", "甲", "回复", reply_to="2026-12-24.md#", now=NOW), "锚点"),
         (lambda: new_post(repo, "后端", "甲", "回复", topic="a", anchor="used", now=NOW), "已经有了"),
         (lambda: new_post(repo, "后端", "甲\n乙", "回复", topic="a", now=NOW), "一行"),
+        (lambda: new_post(repo, "后端", "甲", "", topic="a", now=NOW), "复验通过、复验待修"),
+        (lambda: new_post(repo, "后端", "甲", "复验", topic="a", now=NOW), "复验通过、复验待修"),  # 看不出通过没有
+        (lambda: new_post(repo, "后端", "甲", "交付（第 2 步）", topic="a", now=NOW), "只能是"),
         (lambda: new_log(repo, "第三方", "复验", now=NOW), "reviews"),
     ]
     for action, message in cases:

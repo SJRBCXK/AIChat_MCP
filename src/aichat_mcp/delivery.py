@@ -10,8 +10,8 @@ from pathlib import Path
 
 from aichat_mcp import apps, cli, i18n, rounds
 from aichat_mcp.addresses import Address, load_addresses, locate
-from aichat_mcp.posts import read_posts
-from aichat_mcp.project import find_role, in_project_language
+from aichat_mcp.posts import asks, read_posts
+from aichat_mcp.project import find_role, in_project_language, read_roles
 from aichat_mcp.system import Desktop
 from aichat_mcp.vscode import deliver
 
@@ -38,6 +38,8 @@ def notify(
         raise ValueError(i18n.tr("record.no_post", anchor=anchor))
     if target.pending:
         raise ValueError(i18n.tr("notify.pending", anchor=anchor))
+    if not asks(read_roles(repo), target.next_step, other):
+        raise ValueError(i18n.tr("notify.not_asked", name=other.name, next=i18n.word("post.next")))
     addresses = load_addresses(repo)
     if other.id not in addresses:
         raise ValueError(i18n.tr("notify.not_registered", to=other.name))

@@ -68,7 +68,8 @@ def test_recent_items_never_guess_a_year(repo: Path) -> None:
 def test_open_topics_show_the_last_post(repo: Path) -> None:
     new_post(repo, "后端", "导出 | 写盘", "提议", topic="export", anchor="one", now=NOW)
     new_post(repo, "后端", "别的", "提议", topic="other", anchor="two", now=NOW.replace(hour=13))
-    new_post(repo, "前端", "换了标题", "回复 [草稿]", reply_to="one", anchor="three", now=NOW.replace(day=25))
+    last = repo / new_post(repo, "前端", "换了标题", "回复", reply_to="one", anchor="three", now=NOW.replace(day=25)).where.split("#")[0]
+    last.write_text(last.read_text(encoding="utf-8").replace("前端 · 回复", "前端 · 回复 [草稿]"), encoding="utf-8")  # 手写的类型
     topics = page(repo)["没结束的讨论"]
     assert "| 导出 \\| 写盘 | [前端 · 回复 \\[草稿\\]](collab/threads/2026-12-25.md#three) | 2026-12-25 |" in topics
     assert topics.index("导出") < topics.index("别的")  # 最近的在前

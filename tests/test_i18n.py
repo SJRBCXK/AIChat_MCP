@@ -18,7 +18,7 @@ from aichat_mcp.posts import read_posts
 
 SOURCE = i18n.FOLDER.parent
 BUILT_IN = ("en", "zh-CN")  # 这两种必须齐全；后加的语言可以缺，缺的用英文
-READ_TOGETHER = [("post.topic", "post.content", "post.impact", "post.next"), ("index.open", "index.closed", "index.days"), records.COLUMNS]
+READ_TOGETHER = [("post.topic", "post.content", "post.impact", "post.next"), ("index.open", "index.closed", "index.days"), records.COLUMNS, records.TYPES]
 
 
 def pack(language: str, name: str) -> dict:
@@ -82,6 +82,17 @@ def test_words_match_the_code_and_each_other() -> None:
         assert [option for option, count in seen.items() if count > 1] == []
 
 
+def test_closing_posts_end_the_chain() -> None:
+    """通知和工具说明都要写清哪些帖子读完不用再通知；说的类型名要和真的一样。"""
+    for language in i18n.languages():
+        with i18n.speaking(language):
+            texts = [i18n.word("notice.closing"), i18n.word("notice.closing_cli", name="A"), i18n.tr("tool.notify"), i18n.tr("tool.instructions")]
+            texts += [text for file, text in templates(language).items() if file.endswith("CLAUDE.md")]
+            for text in texts:
+                assert i18n.word("type.passed") in text and i18n.word("type.closing") in text, (language, text[:40])
+            assert all(i18n.word(key) in texts[-1] for key in records.TYPES), language
+
+
 def test_templates_have_the_same_shape() -> None:
     first = templates("en")
     for language in i18n.languages():
@@ -102,7 +113,7 @@ def use_everything(repo: Path, language: str) -> None:
     with i18n.speaking(i18n.find_language(language) or ""):
         topic, next_step = map(i18n.word, ("post.topic", "post.next"))
         nothing_new = i18n.tr("check.none")
-    first = server.new(path, "post", backend, "Export", "x", topic="export", anchor="export")
+    first = server.new(path, "post", backend, "Export", "proposal", topic="export", anchor="export")
     log, plan = server.new(path, "log", backend, "Export"), server.new(path, "plan", backend, "Export")
     # 索引、主表和详情都找到了，不需要提醒手动登记
     assert all(len(text.splitlines()) == 2 for text in (first, log, plan)), (first, log, plan)
@@ -115,7 +126,7 @@ def use_everything(repo: Path, language: str) -> None:
     file.write_text(text.replace(placeholder, f"**{next_step}** look at it"), encoding="utf-8")
     seen = server.check(path, frontend)
     assert "look at it" in seen and nothing_new not in seen
-    server.new(path, "post", frontend, "Export", "x", reply_to="export")
+    server.new(path, "post", frontend, "Export", "回复", reply_to="export")
     posts = read_posts(repo)
     assert [post.author for post in posts] == [backend, frontend] and posts[0].topic == posts[1].topic != ""
 

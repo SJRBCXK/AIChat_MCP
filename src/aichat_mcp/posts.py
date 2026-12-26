@@ -116,6 +116,25 @@ def _writer(roles: list[Role], author: str) -> Role | None:
     return max(found, key=lambda pair: pair[0])[1] if found else None
 
 
+def asks(roles: list[Role], next_step: str, role: Role) -> bool:
+    """「下一步」里有没有写要 ``role`` 做事：一行一个角色，如「- 第三方：复验」，合写「后端、第三方（有空时）：」也认。
+
+    冒号前只能是角色名，免得把「第三方 暂无：见上」当成要它做事。名字从长的开始认，名字里有分隔符的也不会被拆开。
+    """
+    names = "|".join(re.escape(name) for name in sorted({name for r in roles for name in (r.name, r.id)}, key=len, reverse=True))
+    between = r"(?:\s*[、，,/／&和]\s*|\s+and\s+)"
+    for line in next_step.splitlines():
+        if label := i18n.label("post.next").match(line):
+            line = line[label.end():]
+        line = re.sub(r"^[\s+-]*(\d+[.)]\s*)?", "", re.sub(r"[*`]", "", line))
+        if head := re.match(r"((?:[^:：（(]|[（(][^）)]*[）)])+)[:：]", line):
+            plain = re.sub(rf"({names})|\s*[（(][^）)]*[）)]", lambda found: found[1] or "", head[1], flags=re.IGNORECASE)  # 去掉括号说明
+            asked = re.findall(rf"(?:^|{between})({names})(?=$|{between})", plain.strip(), re.IGNORECASE)
+            if {name.casefold() for name in asked} & {role.name.casefold(), role.id.casefold()}:
+                return True
+    return False
+
+
 def drafts(repo: Path, role: str) -> list[Post]:
     """查询指定角色已通过 ``new`` 创建骨架、但尚未替换占位的草稿帖子。"""
     me, roles = find_role(repo, role), read_roles(repo)

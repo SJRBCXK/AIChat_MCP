@@ -24,7 +24,7 @@ CLI_KEYS = {
 def post(repo: Path) -> str:
     made = new_post(repo, "后端", "导出", "交付", topic="export", anchor="export")
     path = repo / made.where.split("#")[0]
-    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "正文"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "**下一步**\n\n- 后端、前端、第三方：看"), encoding="utf-8")
     return "export"
 
 
