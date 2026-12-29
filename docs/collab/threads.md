@@ -17,6 +17,9 @@
 | --- | --- | --- | --- |
 | `2026-12-26-mac-handover` | Mac 端九种登记位置和接手说明 | 暂停，等有合适的 Mac；[完整说明](../backend/backend_plan.md#b07)在后端计划 | [后端 · 通知](threads/2026-12-26.md#mac-handover) |
 | `2026-12-29-role-machine` | 多台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 讨论中 | [后端 · 提议](threads/2026-12-29.md#role-machine) |
+| `2026-12-29-mac-vscode` | 先跑通 Mac 上的 VS Code 三家扩展，从项目标题识别开始 | [FM07 反向通知](threads/2026-12-29-mac.md#hello-echo-done-mac)已查收，[FM08 等候规则](threads/2026-12-29-mac.md#activity-policy-ready-mac)先接 Mac，待验远程操作和跨会话切换 | [前端-Mac · 提议](threads/2026-12-29-mac.md#vscode-title-mac) |
+| `2026-12-29-mac-full-review` | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [FM09 复验通过](threads/2026-12-29-mac.md#mac-review-passed-mac)，[回执](threads/2026-12-29-mac.md#mac-review-notify-blocked-mac)已通过 check 查收 | [前端-Mac · 通知](threads/2026-12-29-mac.md#mac-review-request-mac) |
+| `2026-12-29-roundtrip` | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [两份回执均已收到](threads/2026-12-29-mac.md#reload-result-mac)，发往 Antigravity 的自动投递待排查 | [前端-Mac · 通知](threads/2026-12-29-mac.md#reload-ag-mac) |
 
 ## 已结束的主题
 
@@ -49,6 +52,10 @@
 | `2026-12-28-reviewer-records` | 第三方补建独立的计划和执行记录 | 12-28 | [前端 · 提议](threads/2026-12-28.md#reviewer-records) | [后端 · 确认](threads/2026-12-28.md#reviewer-records-approved) |
 | `2026-12-28-primary-key` | F02 第一节[已结项](threads/2026-12-28.md#f02-primary-key-closed)，Antigravity 快捷键配置已核对 | 12-28 | [前端 · 提议](threads/2026-12-28.md#f02-primary-key) | [前端 · 回复](threads/2026-12-28.md#antigravity-primary-checked) |
 | `2026-12-28-standing-approval` | 用户同意过的方案，各方直接做完，少停下来问 | 12-28 | [后端 · 提议](threads/2026-12-28.md#standing-approval) | [后端 · 结项](threads/2026-12-28.md#standing-approval-closing) |
+| `2026-12-29-mac-hello` | hello world，Claude Code 和 Antigravity 各回复一次 | 12-29 | [前端-Mac · 通知](threads/2026-12-29-mac.md#hello-world-mac) | [前端-Mac · 结项](threads/2026-12-29-mac.md#hello-world-done-mac) |
+| `2026-12-29-mac-echo` | 重启后 hello world，Claude Code 和 Antigravity 各通知 Codex 一次 | 12-29 | [前端-Mac · 通知](threads/2026-12-29-mac.md#hello-echo-mac) | [前端-Mac · 结项](threads/2026-12-29-mac.md#hello-echo-done-mac) |
+| `2026-12-29-mac-handoff` | FM11 已查收 Antigravity 回信，发往 Antigravity 的自动回车未通过 | 12-29 | [前端-Mac · 通知](threads/2026-12-29-mac.md#direct-check-mac) | [后端-Mac · 结项](threads/2026-12-29-mac.md#direct-check-done-mac) |
+| `2026-12-29-mac-final` | FM11 独立终审通过，Intel Mac 三个位置可交付审核 | 12-29 | [前端-Mac · 交付](threads/2026-12-29-mac.md#final-mac-review-mac) | [前端-Mac · 结项](threads/2026-12-29-mac.md#final-review-close-mac) |
 
 ## 按天的文件
 
@@ -61,4 +68,4 @@
 | 2026-12-27 | [`threads/2026-12-27.md`](threads/2026-12-27.md) | 安全边界加固、MCP 插件合规与开源发布主题结项 |
 | 2026-12-28 | [`threads/2026-12-28.md`](threads/2026-12-28.md) | 重新分工、F02 主修饰键提议、第三方计划与记录 |
 | 2026-12-29 | [`threads/2026-12-29.md`](threads/2026-12-29.md) | 多台电脑一起开发：角色记下在哪台电脑，各写各的文件 |
-| 2026-12-29-mac | [`threads/2026-12-29-mac.md`](threads/2026-12-29-mac.md) | Intel Mac [开发环境](threads/2026-12-29-mac.md#mac-python-3143)、[Codex 与 Antigravity 对话和窗口识别](threads/2026-12-29-mac.md#mac-conversation-probe)、[系统 Python](threads/2026-12-29-mac.md#mac-system-python)，[九种窗口投递](../frontend/frontend_plan.md#f02)仍暂停 |
+| 2026-12-29-mac | [`threads/2026-12-29-mac.md`](threads/2026-12-29-mac.md) | Intel Mac [开发环境](threads/2026-12-29-mac.md#mac-python-3143)、[对话和窗口识别](threads/2026-12-29-mac.md#mac-conversation-probe)、[系统 Python](threads/2026-12-29-mac.md#mac-system-python)、[三端联调](threads/2026-12-29-mac.md#hello-world-done-mac)和[自动回车](threads/2026-12-29-mac.md#vscode-enter-ready-mac) |

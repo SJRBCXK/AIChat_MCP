@@ -29,6 +29,33 @@
       "plan": "docs/reviewer/reviewer_plan.md",
       "log": "docs/reviewer/reviewer_log",
       "prefix": "R"
+    },
+    {
+      "id": "backend-mac",
+      "name": "后端-Mac",
+      "agent": "Claude",
+      "plan": "docs/backend_mac/backend_mac_plan.md",
+      "log": "docs/backend_mac/backend_mac_log",
+      "prefix": "BM",
+      "machine": "mac"
+    },
+    {
+      "id": "frontend-mac",
+      "name": "前端-Mac",
+      "agent": "Codex",
+      "plan": "docs/frontend_mac/frontend_mac_plan.md",
+      "log": "docs/frontend_mac/frontend_mac_log",
+      "prefix": "FM",
+      "machine": "mac"
+    },
+    {
+      "id": "reviewer-mac",
+      "name": "第三方-Mac",
+      "agent": "Antigravity",
+      "plan": "docs/reviewer_mac/reviewer_mac_plan.md",
+      "log": "docs/reviewer_mac/reviewer_mac_log",
+      "prefix": "RM",
+      "machine": "mac"
     }
   ]
 }

@@ -4,7 +4,8 @@
 
 **归谁维护**：
 
-- **前端**：`test_notify.py`（里面的 `FakeDesktop` 假桌面有五个测试文件在用）、`test_waiting.py`、`test_desktop_apps.py`、`test_win32_clipboard.py`、`test_doctor.py`、`test_progress.py`。
+- **前端**：`test_notify.py`（多份测试共用其中的 `FakeDesktop` 假桌面）、`test_waiting.py`、`test_desktop_apps.py`、`test_win32_clipboard.py`、`test_doctor.py`、`test_progress.py`。
+- **前端-Mac**：`test_macos.py`、`test_macos_*.py` 和本轮新增的平台无关等候测试 `test_input_wait.py`。
 - **共同**：`conftest.py`、`test_architecture.py`，改之前发帖说一声。
 - **后端**：其余的。
 
@@ -12,6 +13,12 @@
 
 | 测试文件 | 被测模块 | 保证的行为 |
 | --- | --- | --- |
+| [`test_macos.py`](test_macos.py) | `hosts`、`addresses`、`chatbox`、`doctor` | Mac 从 VS Code 标题末尾核对完整项目和工作区后缀，保留对话名和 Windows 规则。按应用包内的 Code、Code - Insiders 或 Electron 路径识别启动链，排除同名程序和命令行。模拟三家共用主窗口、重启切回、预填和归还剪贴板。用脱敏采样区分输入框、空白页与会话编号，排除错窗、混接容器、重复参数、伪造回环地址和普通控件。独立弹窗关闭、改名或重启后有多个候选时自检告警。粘贴后复核失败只记一条未回车通知。真机另验 |
+| [`test_macos_ax.py`](test_macos_ax.py) | `macos.ax` | 原生引用生命周期、前台进程与窗口号双重核对、启动链、防误开链接、临时辅助功能请求撤回、等待中打断和撤回失败时保留原错误。只用内存对象和窗口替身 |
+| [`test_input_wait.py`](test_input_wait.py) | `system`、`chatbox`、`waiting` | 用假时钟和活动记号验证已有空闲时间、最短观察、放行前后计数未变但空闲时长回落、失效和取整误差、按住、桌面暂不可用、锁屏与打断。模拟用户连续操作 42 秒，前台超时后仅入队一次，后台等满空闲窗口后只需再观察一秒 |
+| [`test_macos_activity.py`](test_macos_activity.py) | `macos.activity` | 分开模拟硬件和登录会话的计数、空闲时长与按住状态。验证锁屏、临时目录互斥、按进程定向发键、回车和子菜单操作前复核。连续发键时核对两路总计时同时沿用已确认的事件、更新为新事件、分歧和旧值回退。连发、手势、媒体键和鼠标仍会打断，新一轮等候清除上轮发键时刻。按键只发给替身 |
+| [`test_macos_clipboard.py`](test_macos_clipboard.py) | `macos.clipboard`、`macos.desktop` | 在独立临时板验证空白、纯文本、RTF、Chromium、纯文本三格式及附带 HTML 的四格式组合、单项 BMP 的恢复和大小限制。分别验证粘贴前后错会话时的逐字节归还、用户换板与打断或草稿并发、真实写回失败、版本跳变及陌生格式不覆盖 |
+| [`test_macos_paste.py`](test_macos_paste.py) | `macos.desktop`、`macos.webview` | 模拟三家登记、重启后的空段落、占位提示、草稿、附件类名前缀、中英文移除按钮、4500 节点边界、同项目文件标题变化、标题按钮和菜单层级。切窗前先备份剪贴板，切焦点、复制或写入前打断就让开。侧栏在粘贴和回车前各核对编号，全文变化或发送按钮禁用时不回车，粘贴后不重试 |
 | [`test_scaffold.py`](test_scaffold.py) | `scaffold`、模板 | 几方都能一次建全，不写的照规矩补上，建完列出建了哪几方；每一方有自己的文件夹，也可以不要；生成的链接和锚点都有效；已有文件不动，已有项目再传角色会报错；名字、文件夹、前缀重复或写错时说明是谁，什么都不写 |
 | [`test_roles.py`](test_roles.py) | `project`、`scaffold`、`posts`、`addresses` | 角色数量和名字不限：手写进 `roles.json` 再跑 `init` 就补齐文件，并说明 `CLAUDE.md` 要补什么；写错时说明原因、什么都不写；名字相近的角色不会认错帖子；改名后已读和回信地址还在；几台电脑各写各的文件，合并后按时间排、锚点不撞名，另一台电脑上的角色不送通知；没写 `id` 的旧项目照样能用 |
 | [`test_records.py`](test_records.py) | `records` | 帖子的时间、主题号、跨天链接和索引；接没有锚点的老帖；超过 3000 行续卷并保持换行方式；记录进自己的文件夹；计划编号接着排；输入不对或路径指到项目外面时什么都不写；帖子类型只有 8 种，近义写法和别的语言统一写法，别的拒绝 |

@@ -1,11 +1,61 @@
 {
   "name": "VS Code",
   "windows": {
-    "win32": {"class": "Chrome_WidgetWin_1", "title": "Visual Studio Code", "program": ["Code.exe", "Code - Insiders.exe"]}
+    "win32": {"class": "Chrome_WidgetWin_1", "title": "Visual Studio Code", "program": ["Code.exe", "Code - Insiders.exe"]},
+    "darwin": {
+      "bundle": ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"],
+      "program": [
+        "Visual Studio Code.app/Contents/MacOS/Code",
+        "Visual Studio Code.app/Contents/MacOS/Electron",
+        "Visual Studio Code - Insiders.app/Contents/MacOS/Code - Insiders",
+        "Visual Studio Code - Insiders.app/Contents/MacOS/Electron"
+      ],
+      "webview": {
+        "role": "AXTextArea",
+        "ancestors": ["active-frame", "webview", "monaco-workbench"],
+        "workbench": {"scheme": "vscode-file", "host": "vscode-app", "suffix": "/out/vs/code/electron-browser/workbench/workbench.html"},
+        "frame": {"scheme": "vscode-webview", "path": "/index.html", "extension": "extensionId", "container": "id"},
+        "extensions": {
+          "openai.chatgpt": {
+            "class": "ProseMirror",
+            "method": "sidebar",
+            "attachment_actions": ["移除", "Remove "],
+            "empty_paragraph": true,
+            "copy": {
+              "menu": ["聊天操作", "Chat actions"],
+              "submenu": ["复制", "Copy"],
+              "item": ["复制深度链接", "Copy deep link", "Copy deeplink"],
+              "link": "codex://threads/{{conversation}}"
+            }
+          },
+          "anthropic.claude-code": {
+            "method": "window", "label": "Message input", "session_query": "session", "auxiliary": "about:blank",
+            "session_button": "titleText_aqhumA", "send_button": "Send message",
+            "placeholder": ["⌘ Esc to focus or unfocus Claude", "Ask Claude", "Ask Claude to edit…"],
+            "attachments": ["selectionChip_", "attachedFilesContainer_", "removeButton_"]
+          },
+          "google.google-antigravity": {
+            "method": "sidebar",
+            "empty_paragraph": true,
+            "label": "Message input", "purpose": "webviewView", "nested_frame": "jetski-frame", "local_path": "/c/",
+            "send_button": "Send message",
+            "attachment_actions": ["移除", "Remove "],
+            "copy": {
+              "menu": ["More actions"], "submenu": ["Copy"], "item": ["Conversation ID"],
+              "link": "{{conversation}}", "expand_with_arrow": true
+            }
+          }
+        }
+      }
+    }
   },
   "title": {
     "separator": " - ",
-    "after_project": [" (Workspace)", " (工作区)"]
+    "after_project": [" (Workspace)", " (工作区)"],
+    "darwin": {
+      "separator": " — ",
+      "app_names": ["Visual Studio Code", "Visual Studio Code - Insiders"]
+    }
   },
   "apps": {"darwin": ["Visual Studio Code.app", "Visual Studio Code - Insiders.app"]},
   "extensions": ".vscode/extensions/{{id}}-*"

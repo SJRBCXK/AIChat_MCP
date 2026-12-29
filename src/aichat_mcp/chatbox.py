@@ -13,13 +13,15 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from aichat_mcp import hosts, i18n
 from aichat_mcp.addresses import Address, locate
-from aichat_mcp.system import Busy, Desktop, InUse, Interrupted, Unkeepable, UserInput, Window
+from aichat_mcp.system import Busy, Desktop, InUse, Interrupted, UnconfirmedPaste, Unkeepable, UserInput, Window
 
 CHANNEL = "chatbox"  # agents/ 里的位置用这个名字指到这里
 IDLE = 5  # 用户停手多久才算停手（秒）；想词时常会停 3 秒，太短会抢走窗口
@@ -39,11 +41,30 @@ class _NotSeen(ValueError):
     """粘贴过，但读不到；通知可能晚一点才进输入框。"""
 
 
+@runtime_checkable
+class _VerifiedPaste(Protocol):
+    """可直接核对控件的桌面独立处理剪贴板。返回读回、归还和实际回车结果，粘贴后不能再重试。"""
+
+    def paste_verified(
+        self, address: Address, window: Window, user: UserInput, text: str, *, project: str,
+    ) -> tuple[bool, bool, bool]: ...
+
+
 def registered(address: Address) -> str:
     text = i18n.tr(
         "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
         switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
     )
+    if sys.platform == "darwin":
+        from aichat_mcp.macos import paste_rules
+
+        if not paste_rules(address):
+            text += i18n.tr("mac.remembered") if address.conversation else i18n.tr("register.no_conversation")
+            if not address.conversation and not address.own_window:
+                text += i18n.tr("mac.identify")
+            return text + " " + i18n.tr("mac.unsupported")
+        if address.own_window:
+            return text + i18n.tr("mac.popup") + i18n.tr("register.renamed")
     if address.conversation:
         text += i18n.tr("register.conversation")
         if address.titled:
@@ -66,8 +87,8 @@ def send(
     if window:
         desktop.check_privilege(window.hwnd)
     try:
-        entered, result = _deliver(desktop, address, window, text, MAX_WAIT if wait is None else wait)
-    except _NotSeen:
+        entered, result = _deliver(desktop, address, window, text, MAX_WAIT if wait is None else wait, project=repo.name)
+    except (_NotSeen, UnconfirmedPaste):
         record(auto=False)  # 用户之后看到了再按回车，对方照样能凭编号接着通知
         raise
     record(auto=entered)
@@ -79,7 +100,9 @@ def put_away(desktop: Desktop, address: Address) -> bool:
     return bool(address.conversation) and not hosts.names_project(address.host) and not desktop.windows(address.host)
 
 
-def _deliver(desktop: Desktop, address: Address, window: Window | None, text: str, wait: float) -> tuple[bool, str]:
+def _deliver(
+    desktop: Desktop, address: Address, window: Window | None, text: str, wait: float, *, project: str,
+) -> tuple[bool, str]:
     """在跨进程互斥与键鼠避让护栏下，将通知文本预填至目标聊天框并按需读回核对后发送。返回按没按回车，和给 Agent 的说明。"""
     deadline = time.monotonic() + wait
     with desktop.exclusive(wait) as user:
@@ -87,6 +110,24 @@ def _deliver(desktop: Desktop, address: Address, window: Window | None, text: st
             user.wait_idle(IDLE, deadline)
             if time.monotonic() > deadline:
                 raise Busy(i18n.tr("paste.interrupted"))
+            if isinstance(desktop, _VerifiedPaste):
+                if not window:
+                    raise ValueError(i18n.tr("mac.unsupported"))
+                try:
+                    seen, restored, entered = desktop.paste_verified(address, window, user, text, project=project)
+                except Interrupted:  # 仅允许在按下粘贴键之前让开重试
+                    continue
+                if entered:
+                    result = i18n.tr("paste.sent", name=address.name)
+                elif seen:
+                    result = i18n.tr("paste.result", pasted=i18n.tr("paste.pasted", name=address.name), advice=i18n.tr("paste.advice"))
+                else:
+                    result = i18n.tr("paste.not_found", name=address.name)
+                if not restored:
+                    result = i18n.tr("paste.not_given_back", result=result)
+                if not seen and not entered:
+                    raise _NotSeen(result)
+                return entered, result
             # 每一轮都在用户停手后才读剪贴板：等待期间用户可能复制了新内容
             clipboard = _BorrowedClipboard(desktop)
             try:

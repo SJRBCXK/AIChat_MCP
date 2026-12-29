@@ -1,6 +1,7 @@
 {
   "name": "Claude",
   "windows": {
+    "darwin": {},
     "win32": {"class": "Chrome_WidgetWin_1", "title": "Claude", "program": ["app/Claude.exe", "app-*/Claude.exe"]}
   },
   "title": {

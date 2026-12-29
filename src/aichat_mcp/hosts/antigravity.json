@@ -1,6 +1,7 @@
 {
   "name": "Antigravity",
   "windows": {
+    "darwin": {},
     "win32": {"class": "Chrome_WidgetWin_1", "title": "", "program": ["Antigravity.exe"]}
   },
   "title": {

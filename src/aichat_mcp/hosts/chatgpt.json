@@ -1,6 +1,7 @@
 {
   "name": "ChatGPT",
   "windows": {
+    "darwin": {},
     "win32": {"class": "Chrome_WidgetWin_1", "title": "ChatGPT", "program": ["ChatGPT.exe"]}
   },
   "title": {

@@ -5,11 +5,15 @@
 """
 
 import json
+import re
 import sys
+from dataclasses import dataclass
+from enum import Enum, auto
 from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from aichat_mcp import apps
 
@@ -46,9 +50,7 @@ def extensions(host: str, id: str) -> str:
 
 def shows(host: str, title: str, project: str) -> bool:
     """判断窗口标题是否归属指定项目。项目名须匹配完整分段（允许携带工作区后缀，多语言后缀均识别）。"""
-    if not names_project(host):
-        return True
-    return not _names(host, project).isdisjoint(title.split(setting(host, "title.separator")))
+    return not names_project(host) or _project_heading(host, title, project) is not None
 
 
 def names_project(host: str) -> bool:
@@ -72,13 +74,161 @@ def runs(host: str, program: str) -> bool:
 
 def heading(host: str, title: str, project: str) -> str:
     """从窗口标题提取当前标签名或对话名（位于首页时返回空字符串）；自末尾剥离项目名与宿主名以兼容标题内含分隔符。"""
-    separator = setting(host, "title.separator")
     if not names_project(host):
+        separator = setting(host, "title.separator")
         return "" if title == name(host) else title.removesuffix(separator + name(host)) if separator else title
+    found = _project_heading(host, title, project)
+    return title if found is None else found
+
+
+def _project_heading(host: str, title: str, project: str) -> str | None:
+    """返回项目名前的标题。空串表示只有项目名，None 表示项目不匹配。"""
+    names = _names(host, project)
+    rule = setting(host, f"title.{sys.platform}")
+    if rule and (separator := rule["separator"]) in title:
+        # 只从末尾去掉已知的应用名和完整项目名。对话名里也可能有两种分隔符。
+        prefix, _, last = title.rpartition(separator)
+        if last in rule["app_names"]:
+            title = prefix
+        for name in names:
+            if title == name:
+                return ""
+            if title.endswith(separator + name):
+                return title.removesuffix(separator + name)
+        return None
+
+    # 保留原有格式，取最后一次出现的完整项目段。
+    separator = setting(host, "title.separator")
     parts = title.split(separator)
-    last = max((i for i, part in enumerate(parts) if part in _names(host, project)), default=len(parts))
-    return separator.join(parts[:last])
+    for i in reversed(range(len(parts))):
+        if parts[i] in names:
+            return separator.join(parts[:i])
+    return None
 
 
 def _names(host: str, project: str) -> set[str]:
     return {project, *(project + suffix for suffix in setting(host, "title.after_project"))}
+
+
+@dataclass(frozen=True, repr=False)
+class WebviewFocus:
+    """一次焦点采样。祖先标记和网页地址从输入框向外排列，原地址可能含隐私信息。"""
+
+    focused: bool
+    enabled: bool
+    same_window: bool
+    role: str
+    label: str
+    classes: frozenset[str]
+    ancestors: tuple[str, ...]
+    pages: tuple[str, ...]
+
+
+class WebviewEvidence(Enum):
+    """仅供诊断。切到空白页时上次的会话参数仍可能存在，任何结果都不能单独授权投递。"""
+
+    UNCONFIRMED = auto()  # 控件、窗口或网页结构不符，或标记有歧义
+    INPUT_ONLY = auto()   # 能识别输入框，缺少可用的会话编号
+    DIFFERENT_ID = auto()
+    MATCHING_ID = auto()
+
+
+_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+
+
+def webview_evidence(place: dict, conversation: str, focus: WebviewFocus | None) -> WebviewEvidence:
+    """核对已选项目窗口内的扩展输入框和会话标记。不读桌面，也不返回原编号或网址。"""
+    unknown = WebviewEvidence.UNCONFIRMED
+    if not focus or not (focus.focused and focus.enabled and focus.same_window) or not _UUID.fullmatch(conversation):
+        return unknown
+    host = place.get("host")
+    rules = setting(host, f"windows.{sys.platform}.webview") if host in names() else None
+    if not rules or focus.role != rules.get("role"):
+        return unknown
+    try:
+        extension = urlsplit(place.get("open", "")).netloc.lower()
+        spec = rules["extensions"].get(extension)
+        if not spec or not _matches_input(focus, rules, spec):
+            return unknown
+        inside, outside, root = focus.pages[-3:]
+        if place.get("own_window"):
+            if root != spec.get("auxiliary"):
+                return unknown
+        else:
+            page, main = urlsplit(_base_url(root)), rules["workbench"]
+            if page.scheme != main["scheme"] or page.netloc != main["host"] or not page.path.endswith(main["suffix"]):
+                return unknown
+
+        # 两层同源网页都标明扩展和容器。容器编号会跨会话复用。
+        frame = rules["frame"]
+        parent = _webview_frame(outside, frame, extension, spec.get("purpose"))
+        child = _webview_frame(inside, frame, extension, spec.get("purpose"))
+        if not parent or not child or parent[:2] != child[:2]:
+            return unknown
+        if spec.get("nested_frame"):
+            candidate = _local_session(focus.pages[0], spec["local_path"])
+            if candidate is None:
+                return WebviewEvidence.INPUT_ONLY
+        elif key := spec.get("session_query"):
+            if key in parent[2]:
+                return unknown
+            if key not in child[2]:
+                return WebviewEvidence.INPUT_ONLY
+            candidate, = child[2][key]
+        else:
+            return WebviewEvidence.INPUT_ONLY
+    except (KeyError, ValueError):  # 缺配置、网址不合法或同一参数给出多个值
+        return unknown
+    if not _UUID.fullmatch(candidate):
+        return unknown
+    return WebviewEvidence.MATCHING_ID if candidate == conversation else WebviewEvidence.DIFFERENT_ID
+
+
+def _matches_input(focus: WebviewFocus, rules: dict, spec: dict) -> bool:
+    """控件本身和从内到外的祖先都要符合。允许中间出现无关的布局容器。"""
+    if not (spec.get("class") or spec.get("label")):
+        return False
+    if "class" in spec and spec["class"] not in focus.classes:
+        return False
+    if "label" in spec and focus.label != spec["label"]:
+        return False
+    nested = spec.get("nested_frame")
+    required = ([nested] if nested else []) + rules["ancestors"]
+    path = iter(focus.ancestors)
+    if not all(mark in path for mark in required) or len(focus.pages) != (4 if nested else 3):
+        return False
+    return all(page and not re.search(r"[\x00-\x20\x7f]", page) for page in focus.pages)
+
+
+def _base_url(url: str) -> str:
+    """避免 urlsplit 的缓存保留查询参数和片段。"""
+    return url.partition("#")[0].partition("?")[0]
+
+
+def _local_session(url: str, prefix: str) -> str | None:
+    """仅接受回环服务的会话路径。首页没有会话，其他非预期页面不能确认。"""
+    page = urlsplit(_base_url(url))
+    if (page.scheme not in {"http", "https"} or page.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or page.username is not None or not page.port):
+        raise ValueError
+    if page.path == "/":
+        return None
+    if not page.path.startswith(prefix):
+        raise ValueError
+    return page.path.removeprefix(prefix)
+
+
+def _webview_frame(url: str, rule: dict, extension: str, purpose: str | None) -> tuple[str, str, dict[str, list[str]]] | None:
+    """核对单层扩展网页，扩展标识和容器编号必须各有且仅有一个。"""
+    page = urlsplit(_base_url(url))
+    if page.scheme != rule["scheme"] or page.path != rule["path"] or not re.fullmatch(r"[a-zA-Z0-9-]+", page.netloc):
+        return None
+    raw = url.partition("#")[0].partition("?")[2]
+    query = parse_qs(raw, keep_blank_values=True, max_num_fields=80, errors="strict")
+    owner, = query[rule["extension"]]
+    container, = query[rule["container"]]
+    if not owner.isascii() or owner.lower() != extension or not re.fullmatch(r"[a-zA-Z0-9_-]+", container):
+        return None
+    if purpose and query.get("purpose") != [purpose]:
+        return None
+    return page.netloc, container, query
