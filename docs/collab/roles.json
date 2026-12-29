@@ -26,9 +26,9 @@
       "id": "reviewer",
       "name": "第三方",
       "agent": "Antigravity",
-      "plan": "",
-      "log": "",
-      "prefix": ""
+      "plan": "docs/reviewer/reviewer_plan.md",
+      "log": "docs/reviewer/reviewer_log",
+      "prefix": "R"
     }
   ]
 }

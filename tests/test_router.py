@@ -91,6 +91,7 @@ def test_places_are_told_apart_by_their_settings(repo: Path, post: str, monkeypa
     (folder / "two.json").write_text(json.dumps({"places": {"here": shared}}), encoding="utf-8")
     use_folder(monkeypatch, folder)
     desktop = FakeDesktop(repo.name)
+    desktop.primary = "cmd"  # 设置里写明 ctrl 的，在 Mac 上也还是 Control
     register(repo, "后端", "one", window="写工具", desktop=desktop)
     assert register(repo, "前端", "two", desktop=desktop).hwnd == 12  # 后端独占的窗口不用考虑
     monkeypatch.setattr(system, "current", lambda: desktop)
@@ -100,7 +101,7 @@ def test_places_are_told_apart_by_their_settings(repo: Path, post: str, monkeypa
     with pytest.raises(ValueError, match="已经登记"):
         register(repo, "第三方", "one", window="server.py", desktop=desktop)
     notify(repo, "后端", "前端", post, "看下", trigger="user", desktop=desktop)
-    assert "ctrl+v「>找输入框」" in desktop.actions and "ctrl+l" in desktop.actions
+    assert "cmd+v「>找输入框」" in desktop.actions and "ctrl+l" in desktop.actions
     switch = desktop.activate
 
     def changed(hwnd: int) -> None:

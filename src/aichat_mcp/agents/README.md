@@ -37,7 +37,7 @@
 "places": {
   "sidebar": {
     "channel": "chatbox", "host": "vscode",
-    "command": "View: Focus Status Bar", "then": ["ctrl", "l"],
+    "command": "View: Focus Status Bar", "then": ["primary", "l"],
     "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
   },
   "window": {"channel": "chatbox", "host": "vscode", "own_window": true, "titled": true},
@@ -51,7 +51,7 @@
 | `host` | 聊天框在哪个软件的窗口里，是 [`hosts/`](../hosts/README.md) 里的文件名。写了就要在建联时找窗口，不用窗口的不写 |
 | `own_window` | 一个对话独占一个窗口，不能和别人共用。标签页和侧栏不写 |
 | `titled` | 切到这个对话后，窗口标题就是对话名，对不上就不送。侧栏不写，因为标题看不出是哪个对话。写了 `titled`、没写 `own_window` 的可以共用窗口：有 `open` 的必须有对话编号，每次都先用链接切过去；没有 `open` 的切不过去，标题对不上就请用户自己切回来 |
-| `command`、`then` | 怎么把光标放进输入框：先在命令面板执行 `command`，再按 `then` 里的组合键。切过去光标就在输入框的不写。没写 `command`、又不独占窗口的，必须有对话编号，靠链接把光标带过去 |
+| `command`、`then` | 怎么把光标放进输入框：先在命令面板执行 `command`，再按 `then` 里的组合键，`primary` 在 Windows 上是 Ctrl、在 Mac 上是 Command，写 `ctrl` 就一直是 Control。切过去光标就在输入框的不写。没写 `command`、又不独占窗口的，必须有对话编号，靠链接把光标带过去 |
 | `open` | 打开指定对话的链接。登记时记下了对话编号，就先用它切回那个对话 |
 | `leave` | 对话已经显示着时，再开 `open` 不会把光标带回输入框的软件才写：先打开这个链接离开，再切回来 |
 | `made_in` | 对话要在哪建的才打得开，写法和 `conversation.id` 一样。Claude 的命令行、插件和桌面版的对话存在一起，插件打不开命令行的，桌面版会把别处的另外导入一份 |
@@ -72,7 +72,7 @@
 
 ## 容易踩的坑
 
-- **Antigravity 侧栏**：`Ctrl+L` 是开关，光标已经在侧栏时会把它关掉，所以先把焦点移到状态栏。扩展设置 `antigravity.keybindingScheme` 要用默认的 `vscode`，换成 `agy` 后快捷键是 `Ctrl+I`。
+- **Antigravity 侧栏**：`Ctrl+L`（Mac 上是 `Cmd+L`，还没真机试过）是开关，光标已经在侧栏时会把它关掉，所以先把焦点移到状态栏。扩展设置 `antigravity.keybindingScheme` 要用默认的 `vscode`，换成 `agy` 后快捷键是 `Ctrl+I`。
 - **Antigravity 命令行**：只读工作区或全局的 MCP 配置，所以用 `--add-dir` 挂上临时文件夹，不动项目和用户的全局配置。`--no-server` 让它的子进程留在同一棵进程树里，叫停时才能一起结束。
 - **Codex 命令行**：`.cmd` 会弄乱双引号，所以 TOML 优先用单引号。帮助里说 `-c` 已弃用，但临时接 MCP 没有别的参数能替代，12-26 核对时还能用、没有警告。
 - **Claude 桌面版**：装在桌面版设置里的 `aichat` 由所有对话共用，客户端名是 `local-agent-mode-` 加设置里起的名字，调用时不带对话编号，也没有环境变量，代码页里自己另装的同名 `aichat` 会被它盖住。云端的普通对话走的也是它，不在 `.claude/sessions/` 里，要它自己用 `read_conversation` 查网址；`recent_chats` 列出来的不含当前对话。它没有 `ListAgents` 和 `SendMessage`，所以登记时不留会话名。

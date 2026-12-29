@@ -130,7 +130,7 @@ def _paste(
     if in_use:
         raise InUse(i18n.tr("paste.in_use", name=address.name))
     clipboard.put(text)
-    _press(desktop, user, window, "ctrl", "v")
+    _press(desktop, user, window, "primary", "v")
     return window
 
 
@@ -205,13 +205,13 @@ def _check_and_send(
 
 
 def _read_back(desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window) -> str:
-    """通过 ``Ctrl+A`` / ``Ctrl+C`` 读取目标输入框文本供本机内存比对（不传给模型），结束后取消选中状态。"""
-    _press(desktop, user, window, "ctrl", "a")
+    """全选并复制输入框文本，供本机比对（不传给模型），结束后取消选中状态。"""
+    _press(desktop, user, window, "primary", "a")
     found = ""
     try:
         desktop.pause(0.1)
         clipboard.check()
-        _press(desktop, user, window, "ctrl", "c")
+        _press(desktop, user, window, "primary", "c")
         for _ in range(10):  # 轮询等待聊天框完成异步剪贴板写入
             desktop.pause(0.05)
             if clipboard.changed:
@@ -262,7 +262,7 @@ class _BorrowedClipboard:
         self._borrowed, self._last = True, text
 
     def take(self, user: UserInput) -> str:
-        """读取本程序触发 ``Ctrl+C`` 写入的文本；若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。"""
+        """读取本程序触发复制后写入的文本。若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。"""
         text, is_other = self._desktop.read_clipboard()
         if not user.interrupted and not is_other:
             self._version = self._desktop.clipboard_version()
@@ -288,9 +288,9 @@ def _run_command(
     """经由命令面板（``F1``）执行指定命令，避免依赖自定义快捷键并借剪贴板绕开中文输入法干扰。"""
     _press(desktop, user, window, "f1")
     desktop.pause(0.4)
-    _press(desktop, user, window, "ctrl", "a")
+    _press(desktop, user, window, "primary", "a")
     clipboard.put(">" + command)
-    _press(desktop, user, window, "ctrl", "v")
+    _press(desktop, user, window, "primary", "v")
     desktop.pause(0.5)
     _press(desktop, user, window, "enter")
     desktop.pause(0.8)

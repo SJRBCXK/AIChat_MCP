@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -41,6 +42,8 @@ class FakeDesktop:
         self.unknown_links: set[str] = set()  # 没有软件接的链接
         self.launchers = ["Code.exe", "explorer.exe"]  # 是谁启动了本工具，近的在前
         self.front, self.actions = 13, []
+        self.primary = "ctrl"  # 默认模拟 Windows，和跑测试的机器无关
+        self.raw_keys: list[str] = []  # 记录映射前的键名，区分 primary 和明确指定的 ctrl
         self.clipboard, self.other_content, self.version = "用户复制的", False, 1
         self.checks, self.interrupt_at, self.touched = 0, set(), False
         self.user_copies_after_paste = False
@@ -113,29 +116,33 @@ class FakeDesktop:
         return self.front
 
     def keys(self, *names: str) -> None:
+        self.raw_keys.append("+".join(names))
+        names = tuple(self.primary if name == "primary" else name for name in names)
+        paste = names == (self.primary, "v")
+        copy = names == (self.primary, "c")
         if self.front != self.target:
             self.stray.append(names)  # 按到别的窗口上了
-        self.actions.append("+".join(names) + (f"「{self.clipboard}」" if names == ("ctrl", "v") else ""))
+        self.actions.append("+".join(names) + (f"「{self.clipboard}」" if paste else ""))
         if names == ("f1",):
             self.in_palette = True
         elif names == ("enter",) and self.in_palette:
             self.in_palette = False
         elif self.in_palette:
-            if names == ("ctrl", "v"):
+            if paste:
                 self.on_paste()
         elif not self.focused:
-            if names == ("ctrl", "c") and self.page:
+            if copy and self.page:
                 self.clipboard, self.version = self.page, self.version + 1
-        elif names == ("ctrl", "a"):
+        elif names == (self.primary, "a"):
             self.selected = True
-        elif names == ("ctrl", "c") and self.selected and self.box:
+        elif copy and self.selected and self.box:
             # Claude 的输入框复制出来是 \r\n
             self.clipboard, self.version = self.box.replace("\n", "\r\n"), self.version + 1
         elif names in (("left",), ("right",)):
             self.selected = False
             if names == ("right",) and not self.box:
                 self.box = self.suggestion
-        elif names == ("ctrl", "v"):
+        elif paste:
             self.pending = self.late
             if not self.late:
                 self._paste()
@@ -278,6 +285,45 @@ def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post:
     assert desktop.actions[1] == "切到11" and "f1" not in desktop.actions
 
 
+def test_primary_shortcuts_in_palette_and_chat(repo: Path, post: str) -> None:
+    """命令面板里漏改全选也可能送达，所以要核对完整按键顺序。"""
+    for primary in ("ctrl", "cmd"):
+        desktop = FakeDesktop(repo.name)
+        desktop.primary = primary
+        register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
+        register(repo, "第三方", "antigravity", desktop=desktop)
+        notify(repo, "后端", "第三方", post, "看下", desktop=desktop)
+
+        assert desktop.raw_keys == [
+            "f1", "primary+a", "primary+v", "enter", "primary+l",
+            "primary+a", "primary+c", "left", "primary+v", "primary+a", "primary+c", "right",
+        ]
+        look = [f"{primary}+a", f"{primary}+c"]
+        assert desktop.actions == [
+            "等空闲5", "切到12", "f1", f"{primary}+a", f"{primary}+v「>View: Focus Status Bar」", "enter", f"{primary}+l",
+            *look, "left", f"{primary}+v「{desktop.box}」", *look, "right",
+        ]
+        assert desktop.box.startswith(MARK) and desktop.sent == [] and desktop.clipboard == "用户复制的"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="只在 Windows 检查实际键码表")
+def test_windows_primary_is_control(monkeypatch: pytest.MonkeyPatch) -> None:
+    """截住系统发送前的事件，核对键码、顺序和本程序的标记，不向真实窗口发键。"""
+    assert sys.platform == "win32"
+    from aichat_mcp import win32
+
+    events: list[win32.INPUT] = []
+    monkeypatch.setattr(win32, "_send", events.extend)
+    desktop = win32.Win32Desktop()
+    for modifier in ("ctrl", "primary"):
+        events.clear()
+        desktop.keys(modifier, "v")
+        assert [(event.u.ki.wVk, event.u.ki.dwFlags) for event in events] == [
+            (0x11, 0), (ord("V"), 0), (ord("V"), win32.KEYEVENTF_KEYUP), (0x11, win32.KEYEVENTF_KEYUP),
+        ]
+        assert all(event.type == win32.INPUT_KEYBOARD and event.u.ki.dwExtraInfo == win32.OURS for event in events)
+
+
 def test_a_suggestion_in_the_empty_box_is_not_accepted(repo: Path, desktop: FakeDesktop, post: str) -> None:
     """Claude 会在空框里显示灰色的建议，工具看框空不空的时候不能把它变成真的字，被打断时也不能。"""
     register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
@@ -351,18 +397,18 @@ def test_a_slow_box_never_gets_the_users_clipboard(repo: Path, desktop: FakeDesk
         assert desktop.clipboard == "用户复制的两万字" and sum(a.startswith("ctrl+v") for a in desktop.actions) == 1
     # 核对时光标跑到聊天记录里，复制到了别的：通知要放回去，晚到的那次不能贴进聊天记录
     desktop.late, desktop.box, desktop.page = 3, "", "整段对话"
-    paste = desktop.keys
 
-    def leaves(*names: str) -> None:
-        paste(*names)
-        desktop.focused = desktop.focused and names != ("ctrl", "v")
+    def leaves() -> None:
+        desktop.focused = False
 
-    desktop.keys = leaves  # type: ignore[method-assign]
+    desktop.on_paste = leaves
     with pytest.raises(ValueError, match="读不到"):
         notify(repo, "前端", "后端", post, "看下", desktop=desktop)
+    assert not desktop.focused
     assert desktop.box.startswith(MARK) and desktop.clipboard == "用户复制的两万字"
     assert rounds.user_spoke(repo, "backend", CODE)  # 用户看到后自己按回车，对方能凭编号接着通知
-    desktop.keys, desktop.focused = paste, True  # type: ignore[method-assign]
+    desktop.on_paste = lambda: None
+    desktop.focused = True
     # 等的时候剪贴板被别的程序换掉：不抢回来，也不回车
     desktop.late, desktop.box, desktop.pauses = 3, "", 0
     desktop.copy_at = 25  # 第二次核对之前

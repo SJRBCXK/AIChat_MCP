@@ -7,14 +7,14 @@
   "places": {
     "sidebar": {
       "channel": "chatbox", "host": "vscode",
-      "command": "View: Focus Status Bar", "then": ["ctrl", "l"],
+      "command": "View: Focus Status Bar", "then": ["primary", "l"],
       "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
     },
     "window": {
       "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
       "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
     },
-    "desktop": {"channel": "chatbox", "host": "antigravity", "titled": true, "then": ["ctrl", "l"]},
+    "desktop": {"channel": "chatbox", "host": "antigravity", "titled": true, "then": ["primary", "l"]},
     "cli": {"channel": "background"}
   },
   "cli": {

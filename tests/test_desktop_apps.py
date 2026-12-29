@@ -284,6 +284,7 @@ def test_antigravity_on_the_desktop_only_checks_the_title(repo: Path, desktop: F
     send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
     desktop.actions.clear()
     assert "已发送" in send() and desktop.actions[:3] == ["等空闲5", "切到91", "ctrl+l"]
+    assert desktop.raw_keys[0] == "primary+l"  # Mac 上要按 Command
     for windows in ({91: "别的对话"}, {92: "别的对话"}, {}):
         desktop.apps["antigravity"] = dict(windows)
         desktop.actions.clear()

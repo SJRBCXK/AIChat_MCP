@@ -119,7 +119,11 @@ class Desktop(Protocol):
         ...
 
     def keys(self, *names: str) -> None:
-        """按顺序按下并倒序松开一组按键（如 ``keys('ctrl', 'v')``）。"""
+        """按顺序按下并倒序松开一组按键，键名用小写。
+
+        ``primary`` 表示编辑快捷键的主修饰键（Windows 为 Ctrl，macOS 为 Command）。
+        例如 ``keys('primary', 'v')`` 表示粘贴。显式的 ``ctrl`` 始终表示 Control。
+        """
         ...
 
     def read_clipboard(self) -> tuple[str | None, bool]:

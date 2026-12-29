@@ -127,6 +127,7 @@ GMEM_MOVEABLE, GMEM_ZEROINIT, GMEM_INVALID_HANDLE = 0x0002, 0x0040, 0x8000
 SW_RESTORE = 9
 HWND_MESSAGE = -3
 VK = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12, "win": 0x5B, "right_win": 0x5C, "enter": 0x0D, "f1": 0x70, "left": 0x25, "right": 0x27}
+VK["primary"] = VK["ctrl"]
 EXTENDED = {VK["left"], VK["right"]}  # 不标明的话，可能被当成小键盘上的键
 MODIFIERS = ("shift", "ctrl", "alt", "win", "right_win")
 MUTEX_NAME = "Local\\AIChatDelivery"

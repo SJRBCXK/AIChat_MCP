@@ -13,9 +13,10 @@ docs/
     api/                源码说明：architecture.html 架构图，用浏览器打开
     backend/            后端：backend_plan.md 计划、backend_log/ 执行记录
     frontend/           前端：frontend_plan.md 计划、frontend_log/ 执行记录
+    reviewer/           第三方自己的 reviewer_plan.md 计划、reviewer_log/ 执行记录
     archive/            12-24 之前的旧计划和记录
     collab/             前后端往来（threads.md 索引 + threads/YYYY-MM-DD.md）
-    reviews/            第三方审查归档（README.md 索引 + YYYY-MM-DD/）
+    reviews/            审查材料：报告和正式回复（README.md 索引 + YYYY-MM-DD/）
 ```
 
 ## 三类信息
@@ -32,18 +33,20 @@ docs/
 
 | 文档 | 写给谁 | 讲什么 | 类型 | 什么时候更新 |
 | --- | --- | --- | --- | --- |
-| [`../README.md`](../README.md) | 使用者与协作者 | 英文项目首页：定位、安装、安全与隐私边界及快速开始 | 参考 | 公开用法变了 |
-| [`../README.zh-CN.md`](../README.zh-CN.md) | 中文使用者与协作者 | 简体中文版 README（与英文版顶部互链） | 参考 | 公开用法变了 |
+| [`../README.md`](../README.md) | 使用者与协作者 | 英文项目首页：定位、安装、安全与隐私边界及快速开始 | 参考 | 公开用法变了（第三方维护） |
+| [`../README.zh-CN.md`](../README.zh-CN.md) | 中文使用者与协作者 | 简体中文版 README（与英文版顶部互链） | 参考 | 公开用法变了（第三方维护） |
 | [`../CLAUDE.md`](../CLAUDE.md) | 所有参与者 | 协作规矩与分工：项目地图、总约定、文件归属、往来格式、测试门禁、收尾与归档 | 现状 | 约定变了（先提议，用户定稿） |
 | [`../AGENTS.md`](../AGENTS.md) | Codex 等读 `AGENTS.md` 的工具 | 只指向 `CLAUDE.md` | 现状 | 一般不用改 |
-| [`protocol.md`](protocol.md) | 中文参与者与接入方 | 通用 Markdown 协作协议、领域预设、手工参与指南与 `.collab/` 说明 | 参考 | 协议格式或状态约定变了 |
-| [`protocol.en.md`](protocol.en.md) | 英文参与者与接入方 | 英文版协作协议说明（与 `protocol.md` 顶部互链） | 参考 | 协议格式或状态约定变了 |
+| [`protocol.md`](protocol.md) | 中文参与者与接入方 | 通用 Markdown 协作协议、领域预设、手工参与指南与 `.collab/` 说明 | 参考 | 协议格式或状态约定变了（第三方维护） |
+| [`protocol.en.md`](protocol.en.md) | 英文参与者与接入方 | 英文版协作协议说明（与 `protocol.md` 顶部互链） | 参考 | 协议格式或状态约定变了（第三方维护） |
 | [`glossary.md`](glossary.md) | 所有参与者 | 角色、建联、回信地址、通知链、叫停等统一术语 | 参考 | 新增或改用词 |
-| [`api/architecture.html`](api/architecture.html) | 想读懂源码的人 | 源码架构图：模块、主要方法、七个工具各走哪条路；用浏览器打开，推送后自动发布成网页 | 现状 | 模块、主要方法或调用关系变了（第三方维护，后端在交付帖里列出改动） |
+| [`api/architecture.html`](api/architecture.html) | 想读懂源码的人 | 源码架构图：模块、主要方法、七个工具各走哪条路；用浏览器打开，推送后自动发布成网页 | 现状 | 模块、主要方法或调用关系变了（第三方维护，前后端在交付帖里列出改动） |
 | [`backend/backend_plan.md`](backend/backend_plan.md) | 所有参与者 | 后端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`backend/backend_log/`](backend/backend_log/README.md) | 所有参与者 | 后端的按日执行记录 | 记录 | 每做完一步 |
 | [`frontend/frontend_plan.md`](frontend/frontend_plan.md) | 所有参与者 | 前端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`frontend/frontend_log/`](frontend/frontend_log/README.md) | 所有参与者 | 前端的按日执行记录 | 记录 | 每做完一步 |
+| [`reviewer/reviewer_plan.md`](reviewer/reviewer_plan.md) | 所有参与者 | 第三方的计划：只收第三方独立主导的事项；随前后端做的复验不算 | 现状 | 事项、排期或状态变了 |
+| [`reviewer/reviewer_log/`](reviewer/reviewer_log/README.md) | 所有参与者 | 第三方的按日执行记录，复验引用原来的 B／F 编号 | 记录 | 每做完一步 |
 | [`archive/plan.md`](archive/plan.md) | 所有参与者 | 12-24 之前的共用计划，不再增加 | 记录 | — |
 | [`archive/log/`](archive/log/README.md) | 所有参与者 | 12-24 之前的执行记录，不再增加 | 记录 | — |
 | [`progress.md`](progress.md) | 用户 | 进度表：哪些事在等用户、各方在办什么、暂停了什么、最近做完什么 | 现状 | 工具自动生成，不要手改 |
