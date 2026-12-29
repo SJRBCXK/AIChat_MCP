@@ -46,14 +46,28 @@ def placeholder(anchor: str) -> str:
 
 
 def thread_files(repo: Path) -> list[Path]:
-    """按日期与续卷号升序枚举目标仓库中的全部往来帖文件。"""
-    files = [p for p in (repo / THREADS).glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}(-\d+)?", p.stem)]
-    return sorted(files, key=lambda p: [int(part) for part in p.stem.split("-")])
+    """按日期、电脑与续卷号升序枚举目标仓库中的全部往来帖文件。"""
+    return [path for *_, path in sorted(_thread_files(repo))]
+
+
+def _thread_files(repo: Path) -> list[tuple[str, str, int, Path]]:
+    """``(日期, 电脑, 第几卷, 文件)``，文件名如 ``2026-12-29.md``、``2026-12-29-2.md``、``2026-12-29-mac.md``、``2026-12-29-mac-2.md``。"""
+    names = ((path, re.fullmatch(r"(\d{4}-\d{2}-\d{2})(?:-([a-z][a-z0-9]*))?(?:-(\d+))?", path.stem)) for path in (repo / THREADS).glob("*.md"))
+    return [(name[1], name[2] or "", int(name[3] or 1), path) for path, name in names if name]
 
 
 def read_posts(repo: Path) -> list[Post]:
-    """按时间先后顺序解析并返回目标仓库中的全部往来帖。"""
-    return [post for path in thread_files(repo) for post in _posts_in(path, path.relative_to(repo).as_posix())]
+    """按时间先后顺序解析并返回目标仓库中的全部往来帖。
+
+    几台电脑同一天的帖子分在几个文件里，按标题里的时间排在一起；同一台电脑的保持文件里的顺序，没写时间的跟着上一帖。
+    """
+    found, latest = [], {}
+    for day, machine, _, path in sorted(_thread_files(repo)):
+        for post in _posts_in(path, path.relative_to(repo).as_posix()):
+            time = re.match(rf"{day} (\d\d:\d\d(:\d\d)?)", post.title)
+            latest[day, machine] = max(latest.get((day, machine), ""), time[1] if time else "")
+            found.append((day, latest[day, machine], post))
+    return [post for *_, post in sorted(found, key=lambda item: item[:2])]
 
 
 def _posts_in(path: Path, file: str) -> list[Post]:

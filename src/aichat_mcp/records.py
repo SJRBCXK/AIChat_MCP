@@ -41,9 +41,11 @@ def new_post(
 
     加 ``write_lock`` 后先在内存中算清帖子内容与索引更新，校验全部通过后再整份原子落盘；
     ``reply_to`` 给上一帖锚点时自动沿用其主题号并生成跨天相对链接。
+    角色写了 ``machine`` 时，写进那台电脑自己的文件，锚点也带上它，合并后不会撞名。
     """
     now = now or datetime.now()
-    role = find_role(repo, role).name
+    side = find_role(repo, role)
+    role = side.name
     _one_line(title, kind, topic, anchor)
     kind = _type(kind)
     with write_lock(repo):
@@ -56,12 +58,13 @@ def new_post(
         elif not re.match(r"\d{4}-\d{2}-\d{2}-", topic) and not any(post.topic == topic for post in posts):
             topic = f"{now:%Y-%m-%d}-{topic}"
         used = {post.anchor for post in posts if post.anchor}
-        if anchor in used:
+        ending = f"-{side.machine}" if side.machine else ""
+        if anchor and anchor.removesuffix(ending) + ending in used:
             raise ValueError(i18n.tr("record.anchor_taken", anchor=anchor))
         short_topic = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", topic)
-        anchor = _free_anchor(used, anchor or f"{short_topic}-{now:%H%M%S}")
+        anchor = _free_anchor(used, (anchor or f"{short_topic}-{now:%H%M%S}").removesuffix(ending) + ending)
 
-        path, text = _day_file(repo / THREADS, now, _title("post.day_title", now) + f"\n{i18n.word('post.day_note')}\n")
+        path, text = _day_file(repo / THREADS, now, _title("post.day_title", now) + f"\n{i18n.word('post.day_note')}\n", ending)
         is_new_file = not path.exists()
         subject = f"**{i18n.word('post.topic')}** `{topic}`" + (
             i18n.word("post.follows", link=_link(previous, path)) if previous else i18n.word("post.is_first")
@@ -163,11 +166,11 @@ def _side(repo: Path, role: str) -> Role:
     return side
 
 
-def _day_file(folder: Path, now: datetime, header: str) -> tuple[Path, str]:
-    """解析当日目标写入文件与现有文本；当前卷超过 3000 行时自动递增续卷号（``-2``、``-3``）。"""
+def _day_file(folder: Path, now: datetime, header: str, ending: str = "") -> tuple[Path, str]:
+    """解析当日目标写入文件与现有文本，``ending`` 接在日期后面；当前卷超过 3000 行时自动递增续卷号（``-2``、``-3``）。"""
     volume = 1
     while True:
-        path = folder / (f"{now:%Y-%m-%d}.md" if volume == 1 else f"{now:%Y-%m-%d}-{volume}.md")
+        path = folder / (f"{now:%Y-%m-%d}{ending}" + (".md" if volume == 1 else f"-{volume}.md"))
         if not path.exists():
             return path, header
         text = read_text(path)

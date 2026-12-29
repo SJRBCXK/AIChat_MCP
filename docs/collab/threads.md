@@ -15,7 +15,8 @@
 
 | 主题号 | 说明 | 状态 | 首帖 |
 | --- | --- | --- | --- |
-| `2026-12-26-mac-handover` | Mac 端九种登记位置和接手说明 | 已核对 [Intel Mac 系统 Python](threads/2026-12-29.md#mac-system-python) 和[对话识别方式](threads/2026-12-29.md#mac-conversation-probe)，[九种窗口投递](../frontend/frontend_plan.md#f02)仍暂停 | [后端 · 通知](threads/2026-12-26.md#mac-handover) |
+| `2026-12-26-mac-handover` | Mac 端九种登记位置和接手说明 | 暂停，等有合适的 Mac；[完整说明](../backend/backend_plan.md#b07)在后端计划 | [后端 · 通知](threads/2026-12-26.md#mac-handover) |
+| `2026-12-29-role-machine` | 多台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 讨论中 | [后端 · 提议](threads/2026-12-29.md#role-machine) |
 
 ## 已结束的主题
 
@@ -59,4 +60,5 @@
 | 2026-12-26 | [`threads/2026-12-26.md`](threads/2026-12-26.md) | 帖子类型固定，下一步按角色分条 |
 | 2026-12-27 | [`threads/2026-12-27.md`](threads/2026-12-27.md) | 安全边界加固、MCP 插件合规与开源发布主题结项 |
 | 2026-12-28 | [`threads/2026-12-28.md`](threads/2026-12-28.md) | 重新分工、F02 主修饰键提议、第三方计划与记录 |
-| 2026-12-29 | [`threads/2026-12-29.md`](threads/2026-12-29.md) | Intel Mac 开发环境、Codex 与 Antigravity 对话和窗口识别 |
+| 2026-12-29 | [`threads/2026-12-29.md`](threads/2026-12-29.md) | 多台电脑一起开发：角色记下在哪台电脑，各写各的文件 |
+| 2026-12-29-mac | [`threads/2026-12-29-mac.md`](threads/2026-12-29-mac.md) | Intel Mac [开发环境](threads/2026-12-29-mac.md#mac-python-3143)、[Codex 与 Antigravity 对话和窗口识别](threads/2026-12-29-mac.md#mac-conversation-probe)、[系统 Python](threads/2026-12-29-mac.md#mac-system-python)，[九种窗口投递](../frontend/frontend_plan.md#f02)仍暂停 |

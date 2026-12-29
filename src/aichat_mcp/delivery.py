@@ -37,6 +37,8 @@ def notify(
         raise ValueError(i18n.tr("notify.pending", anchor=anchor))
     if not asks(read_roles(repo), target.next_step, other):
         raise ValueError(i18n.tr("notify.not_asked", name=other.name, next=i18n.word("post.next")))
+    if me.machine != other.machine:
+        raise ValueError(i18n.tr("notify.elsewhere", to=other.name))
     addresses = load_addresses(repo)
     if other.id not in addresses:
         raise ValueError(i18n.tr("notify.not_registered", to=other.name))

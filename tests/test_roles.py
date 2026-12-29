@@ -1,6 +1,8 @@
 """角色：数量和名字不限，每个长期窗口就是一个角色。"""
 
 import json
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -8,7 +10,7 @@ import pytest
 from aichat_mcp import server
 from aichat_mcp.addresses import load_addresses, register
 from aichat_mcp.delivery import notify
-from aichat_mcp.posts import check, drafts
+from aichat_mcp.posts import check, drafts, read_posts, thread_files
 from aichat_mcp.project import find_role
 from aichat_mcp.records import new_log, new_plan_item, new_post
 from aichat_mcp.scaffold import init_project
@@ -144,3 +146,55 @@ def test_projects_without_ids_keep_working(repo: Path) -> None:
     register(repo, "后端-1", "claude", method="cli")
     check(repo, "后端-1")
     assert set(load_addresses(repo)) == {"后端-1"} and (repo / ".collab/seen-后端-1.json").exists()
+
+
+def test_each_computer_writes_its_own_files(repo: Path) -> None:
+    """两台电脑各写各的，除了往来索引没有同名文件要合并；合到一起后，读的时候按时间排。"""
+    def snapshot(place: Path) -> dict[str, bytes]:
+        return {path.relative_to(place).as_posix(): path.read_bytes() for path in (place / "docs").rglob("*") if path.is_file()}
+
+    change_roles(repo, side("gui-mac", "前端-Mac", "FM", machine="mac"))
+    init_project(repo, "示例")
+    mac = repo / "mac"
+    shutil.copytree(repo / "docs", mac / "docs")
+    before, where = snapshot(repo), []
+    for minute, place, role, anchor in ((0, repo, "前端", "same"), (1, mac, "前端-Mac", "same"), (2, repo, "后端", ""), (3, mac, "前端-Mac", "")):
+        now = datetime(2026, 12, 29, 12, minute)
+        where.append(new_post(place, role, f"第{minute}帖", "通知", topic="t", anchor=anchor, now=now).where.rpartition("/")[2])
+        new_log(place, role, "记录", now=now)
+        new_plan_item(place, role, "事项", now=now)
+    # 两边起了一样的锚点也分得清
+    assert where == ["2026-12-29.md#same", "2026-12-29-mac.md#same-mac", "2026-12-29.md#t-120200", "2026-12-29-mac.md#t-120300-mac"]
+    here, there = ({file for file, data in snapshot(place).items() if before.get(file) != data} for place in (repo, mac))
+    assert here & there == {"docs/collab/threads.md"}
+    for file in there - here:  # 合并就是把那边的文件拿过来
+        (repo / file).write_bytes((mac / file).read_bytes())
+    assert [post.title.split(" · ")[1] for post in read_posts(repo)] == ["第0帖", "第1帖", "第2帖", "第3帖"]
+    reply = new_post(repo, "后端", "回", "回复", reply_to="same-mac", now=datetime(2026, 12, 29, 13))
+    assert "[前端-Mac · 通知](2026-12-29-mac.md#same-mac)" in (repo / reply.where.split("#")[0]).read_text(encoding="utf-8")
+    assert len(drafts(repo, "前端-Mac")) == 2 and len(drafts(repo, "前端")) == 1  # 不会把「前端-Mac」的算成「前端」的
+
+
+def test_another_computer_cannot_be_notified(repo: Path) -> None:
+    """对方在另一台电脑上：说明送不到、那边怎么看到，不提建联。两台电脑之间哪个方向都一样。"""
+    change_roles(repo, side("gui-mac", "前端-Mac", "FM", machine="mac"), side("lib-mac", "后端-Mac", "LM", machine="mac"))
+    made = new_post(repo, "后端", "试", "通知", topic="t", anchor="t")
+    path = repo / made.where.split("#")[0]
+    path.write_text(path.read_text(encoding="utf-8").replace(made.placeholder, "**下一步**\n\n- 后端、前端-Mac、后端-Mac：看"), encoding="utf-8")
+    for sender, to, message in (("后端", "前端-Mac", "另一台电脑"), ("前端-Mac", "后端", "另一台电脑"), ("后端-Mac", "前端-Mac", "还没建联")):
+        with pytest.raises(ValueError, match=message):
+            notify(repo, sender, to, "t", "看下", trigger="user")
+
+
+def test_the_computer_name_is_used_in_file_names(repo: Path) -> None:
+    original = (repo / ROLES).read_bytes()
+    for bad in ("Mac", "2", "my-mac", "a b", "../x"):  # 数字开头会和续卷混在一起
+        change_roles(repo, side("x", "甲", "X", machine=bad))
+        with pytest.raises(ValueError, match="machine"):
+            find_role(repo, "后端")
+        (repo / ROLES).write_bytes(original)
+    names = ["2026-12-28-mac.md", "2026-12-29.md", "2026-12-29-2.md", "2026-12-29-10.md", "2026-12-29-mac.md", "2026-12-29-mac-2.md"]
+    for name in reversed([*names, "2026-12-29-Mac.txt", "2026-12-29-my-mac.md"]):
+        (repo / "docs/collab/threads" / name).write_text("", encoding="utf-8")
+    assert [path.name for path in thread_files(repo)] == names
+    assert "machine" not in original.decode()  # 用不到的项目里不出现
