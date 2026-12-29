@@ -17,7 +17,7 @@ from aichat_mcp import cli, jobs, rounds, server, waiting
 from aichat_mcp.addresses import register
 from aichat_mcp.delivery import notify
 from aichat_mcp.posts import check
-from aichat_mcp.system import Busy
+from aichat_mcp.system import Busy, Interrupted
 from test_cli import last_code, set_auto_stop
 from test_notify import FakeDesktop, finished_post
 
@@ -348,7 +348,7 @@ def test_a_background_session_cannot_wait(repo: Path, desk: Desk, send: Callable
 def test_which_windows_states_can_be_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
     if sys.platform != "win32":
         pytest.skip("只有 Windows 有")
-    from aichat_mcp import win32
+    from aichat_mcp.windows import activity as win32
 
     reachable = win32._reachable
 
@@ -367,20 +367,66 @@ def test_which_windows_states_can_be_interrupted(monkeypatch: pytest.MonkeyPatch
 def test_nobody_at_the_desk_is_not_a_pause(monkeypatch: pytest.MonkeyPatch) -> None:
     if sys.platform != "win32":
         pytest.skip("只有 Windows 有")
-    from aichat_mcp import win32
+    from aichat_mcp.windows import activity as win32
 
     monkeypatch.setattr(win32, "_modifiers_held", lambda: False)
-    watcher, past = win32.InputWatcher(), time.monotonic() - 1
+    monkeypatch.setattr(win32, "_locked", lambda: False)
+    monkeypatch.setattr(win32.InputWatcher, "WATCH", 0)
+    watcher = win32.InputWatcher()
     for away in (True, False):
         monkeypatch.setattr(win32, "_reachable", lambda away=away: not away)
         if away:
             with pytest.raises(Busy):
-                watcher.wait_idle(0, past)
+                watcher.wait_idle(0, time.monotonic() - 1)
         else:
-            watcher.wait_idle(0, past)
+            watcher.wait_idle(0, time.monotonic() + 5)
     # 锁着屏就不用等了，也不去排队
     monkeypatch.setattr(win32, "_locked", lambda: True)
     monkeypatch.setattr(win32, "_reachable", lambda: False)
     with pytest.raises(ValueError, match="锁屏") as caught:
         watcher.wait_idle(0, time.monotonic() + 60)
     assert not isinstance(caught.value, Busy)
+
+
+def test_after_the_pause_only_the_hooks_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    """放行后切窗、按键都是我们自己在做：窗口全屏、Ctrl 还没弹起都不算用户操作，钩子看到的和锁屏才算。"""
+    if sys.platform != "win32":
+        pytest.skip("只有 Windows 有")
+    from aichat_mcp.windows import activity as win32
+
+    state = {"held": False, "reachable": True, "locked": False}
+    monkeypatch.setattr(win32, "_modifiers_held", lambda: state["held"])
+    monkeypatch.setattr(win32, "_locked", lambda: state["locked"])
+    monkeypatch.setattr(win32, "_idle_seconds", lambda: 60.0)
+    monkeypatch.setattr(win32.InputWatcher, "WATCH", 0)
+    start, at_the_end = win32.InputWatcher, []
+    watcher = start()
+
+    def reachable() -> bool:
+        if at_the_end:
+            at_the_end.pop()()
+        return state["reachable"]
+
+    def touch() -> None:
+        watcher._last_real = time.monotonic()
+
+    monkeypatch.setattr(win32, "_reachable", reachable)
+    watcher.wait_idle(5, time.monotonic() + 1)
+    for name, value in (("held", True), ("reachable", False)):
+        usual, state[name] = state[name], value
+        watcher.check()
+        state[name] = usual
+    for happens in (touch, lambda: state.update(locked=True)):  # 粘贴后锁屏也是让开，报成锁屏的话，会说没有送
+        watcher = start()
+        watcher.wait_idle(5, time.monotonic() + 1)
+        happens()
+        assert watcher.interrupted
+        for _ in range(2):
+            with pytest.raises(Interrupted):
+                watcher.check()
+    state["locked"] = False
+    # 刚要放行时用户动了，也不能漏掉
+    watcher = start()
+    at_the_end.append(touch)
+    with pytest.raises(Busy):
+        watcher.wait_idle(5, time.monotonic() + 0.5)

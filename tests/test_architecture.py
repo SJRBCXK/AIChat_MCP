@@ -10,13 +10,14 @@ PAGE = Path(__file__).parents[1] / "docs/api/architecture.html"
 
 
 def problems(page: str) -> list[str]:
-    source = {
-        path.stem: {
-            node.name for node in ast.parse(path.read_text(encoding="utf-8")).body
-            if isinstance(node, ast.FunctionDef | ast.ClassDef)
-        }
-        for path in i18n.FOLDER.parent.glob("*.py") if not path.stem.startswith("__")
-    }
+    folder = i18n.FOLDER.parent
+    files = [(path.stem, path) for path in folder.glob("*.py") if not path.stem.startswith("__")]
+    files += [(path.parent.name, path) for path in folder.glob("*/*.py")]  # windows/、macos/ 各画成一个框
+    source: dict[str, set[str]] = {}
+    for module, path in files:
+        source.setdefault(module, set()).update(
+            node.name for node in ast.parse(path.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef | ast.ClassDef)
+        )
     # 图里每个模块占一行：` posts:{c:1,…,m:[['check','…'],…]},`；server 单独画，写法不同
     drawn = dict(re.findall(r"^ (\w+):\{c:\d.*?,m:\[(.*)\]\},$", page, re.MULTILINE)) | dict(
         re.findall(r"^ wide\('(server)',.*?inner\((.*)$", page, re.MULTILINE)

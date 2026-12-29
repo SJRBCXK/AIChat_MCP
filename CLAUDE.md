@@ -56,7 +56,7 @@
 ## 6. 前端
 
 - 前端（Codex）负责碰桌面的和给用户看的部分，连同对应的测试，计划见[前端计划](docs/frontend/frontend_plan.md)：
-  - **桌面投递**：`system.py`、`win32.py`、`chatbox.py`、`waiting.py`、`hosts.py`、`hosts/`，以及 [Mac 桌面实现](src/aichat_mcp/macos/)；
+  - **桌面投递**：`system.py`、`idle.py`、`chatbox.py`、`waiting.py`、`hosts.py`、`hosts/`，以及 [Windows](src/aichat_mcp/windows/) 和 [Mac](src/aichat_mcp/macos/) 的桌面实现；
   - **给用户看的**：`doctor.py`、`progress.py`，`messages.json` 的措辞。
 - 前端-Mac（Codex）在 Mac 上承接 [F02](docs/frontend/frontend_plan.md#f02) 的 macOS 桌面投递和对应测试，维护[独立计划](docs/frontend_mac/frontend_mac_plan.md)与[执行记录](docs/frontend_mac/frontend_mac_log/README.md)。涉及共享接口时按第 7 节确认。
 - 一次交一个能单独验收的行为；涉及焦点、剪贴板、自动回车的各自单列。

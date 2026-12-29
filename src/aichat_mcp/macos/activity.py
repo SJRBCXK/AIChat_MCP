@@ -1,4 +1,7 @@
-"""采样 Mac 硬件及登录会话的活动，提供跨进程互斥和定向发键。"""
+"""Mac 触发层：采样硬件及登录会话的活动，只报告，不判断；另提供跨进程互斥和定向发键。
+
+停手多久才送、什么时候让开都在 ``idle.py``，Windows 对应的是 ``windows/activity.py``。
+"""
 
 from __future__ import annotations
 
@@ -16,8 +19,9 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from aichat_mcp import i18n
+from aichat_mcp.idle import IdleWatcher
 from aichat_mcp.macos import ax
-from aichat_mcp.system import ActivitySample, Busy, IdleWatcher, UserInput
+from aichat_mcp.system import ActivitySample, Busy, UserInput
 
 _cg = ax.framework("CoreGraphics")
 _session = ax.bind(_cg, "CGSessionCopyCurrentDictionary", ax.P)
@@ -32,12 +36,15 @@ _event = ax.bind(_cg, "CGEventCreateKeyboardEvent", ax.P, ax.P, ct.c_uint16, ax.
 _set_flags = ax.bind(_cg, "CGEventSetFlags", None, ax.P, ct.c_uint64)
 _post = ax.bind(_cg, "CGEventPostToPid", None, ax.I, ax.P)
 
+# ---- 触发条件 ----
 _SOURCES = (1, 0)  # kCGEventSourceStateHIDSystemState 和 kCGEventSourceStateCombinedSessionState
 _ANY = 0xffffffff  # kCGAnyInputEventType
 _EVENTS = (1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 23, 24, 25, 26, 27)  # 鼠标、键盘、滚动及绘图板
 _TIMERS = (*_EVENTS, 14, 29)  # 分项时钟另查系统功能键及手势
 _COMMAND = 1 << 20
 _MODIFIERS = (1 << 17) | (1 << 18) | (1 << 19) | _COMMAND | (1 << 23)  # Shift、Control、Option、Command、Fn
+
+# ---- 定向发键 ----
 _SHORTCUTS = {("primary", "v"): (9, _COMMAND), ("escape",): (53, 0), ("right",): (124, 0), ("enter",): (0x24, 0)}
 
 
