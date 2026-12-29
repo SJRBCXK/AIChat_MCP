@@ -35,12 +35,18 @@ class Role:
     plan: str = ""
     log: str = ""
     prefix: str = ""
+    machine: str = ""  # 在哪台电脑上，只有一台时不用写；几台一起开发时，往来帖按它分文件，合并时不用拼
 
 
 def dump_roles(roles: list[Role], language: str) -> str:
     """将角色列表、格式版本、项目语言与默认自动停止配置序列化为 ``roles.json`` 文本。"""
-    data = {"version": ROLES_VERSION, "language": language, "auto_stop": AUTO_STOP, "roles": [asdict(role) for role in roles]}
+    data = {"version": ROLES_VERSION, "language": language, "auto_stop": AUTO_STOP, "roles": [_as_item(role) for role in roles]}
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def _as_item(role: Role) -> dict[str, str]:
+    """``machine`` 用不到就不写，免得旧版 ``aichat`` 不认识。"""
+    return {key: value for key, value in asdict(role).items() if value or key != "machine"}
 
 
 def _load_roles(repo: Path) -> dict | None:
@@ -113,6 +119,8 @@ def read_roles(repo: Path) -> list[Role]:
     for role in roles:
         if not role.id or re.search(r'[\\/:*?"<>|]', role.id):  # 要用在文件名里
             raise ValueError(i18n.tr("project.bad_id", file=ROLES_FILE, id=role.id))
+        if role.machine and not re.fullmatch(r"[a-z][a-z0-9]*", role.machine):  # 用在往来帖的文件名里，不能和续卷号混在一起
+            raise ValueError(i18n.tr("project.bad_machine", file=ROLES_FILE, name=role.name, machine=role.machine))
         for key in (role.id, role.name):  # 一方的 id 也不能是另一方的名字，否则分不清指谁
             if owners.setdefault(key.casefold(), role) is not role:  # Windows 的文件名不分大小写
                 raise ValueError(i18n.tr("project.same_role", file=ROLES_FILE, name=key))
