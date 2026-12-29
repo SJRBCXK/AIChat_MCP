@@ -4,7 +4,7 @@
 
 > 由工具从各方计划和往来帖汇总，不要手改；要改就改计划。合并时有冲突，随便留一边，下次会重新生成。
 
-**等你 0 件** · 各方在办 4 件 · 没开始 2 件 · 暂停 2 件 · 做完 34 件 · 取消 3 件
+**等你 0 件** · 各方在办 4 件 · 没开始 1 件 · 暂停 2 件 · 做完 35 件 · 取消 3 件
 
 ## 等你处理
 
@@ -36,11 +36,11 @@
 
 | 编号 | 事项 | 完成日期 |
 | --- | --- | --- |
+| [R01](reviewer/reviewer_plan.md#r01) | 架构图标注六层和新分工 | 2026-12-30 |
 | [FM11](frontend_mac/frontend_mac_plan.md#fm11) | 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查 | 2026-12-29 |
 | [FM09](frontend_mac/frontend_mac_plan.md#fm09) | 修复 Mac 全量审查阻断项并请第三方-Mac 复验 | 2026-12-29 |
 | [FM08](frontend_mac/frontend_mac_plan.md#fm08) | 抽出共用等候规则，接入 Mac 硬件与会话活动采样 | 2026-12-29 |
 | [FM07](frontend_mac/frontend_mac_plan.md#fm07) | 重启后三端互发 hello world，验证 Codex 自动回车收件 | 2026-12-29 |
-| [FM06](frontend_mac/frontend_mac_plan.md#fm06) | 支持三个 VS Code 登记位置自动回车，验证 hello world 双回帖 | 2026-12-29 |
 
 ## 没结束的讨论
 

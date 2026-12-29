@@ -4,251 +4,903 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AIChat_MCP 源码架构图</title>
-<meta name="claude:search" content="AIChat_MCP 的 src 源码架构图，也可以叫模块依赖图或调用关系图。一张大图按层画出 22 个 Python 模块和主要方法，点一个 MCP 工具就高亮它经过的模块、方法和连线，并列出步骤；另有一张后台命令行送信的时序图。白底、钴蓝标题条。">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@600&display=swap">
+<meta name="claude:search" content="AIChat_MCP 的 src 源码架构图。沿用直角工程排版，按六层职责与前后端分工排布 22 个 Python 模块与 windows/、macos/ 系统目录，以横竖正交总线框住全部路径，点选工具或任意模块时在总线内部点亮对应调用通路与步骤说明，另附后台 cli 送法时序图。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#eef0fa);--mute:light-dark(#555c70,#a3abc6);--zone:light-dark(#eef2ff,#141a31);--box:light-dark(#fff,#0f1428);--line:light-dark(#7d86a3,#6c769b);--co:#1240e0;--hot:light-dark(#1240e0,#8fa8ff);--red:light-dark(#c42020,#ff8d85)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0a0d18);
+  --surface:light-dark(#ffffff,#0f1426);
+  --zone:light-dark(#f1f4fb,#141b30);
+  --lane-bd:light-dark(#dce3f2,#243050);
+  --box-bd:light-dark(#8c98b4,#46567d);
+  --ink:light-dark(#0b0d14,#eef2ff);
+  --mute:light-dark(#555c70,#9ba6c4);
+  --co:#1240e0;
+  --co-soft:light-dark(#e6edff,#1a2a58);
+  --hot:light-dark(#1240e0,#82a4ff);
+  --bus-fill:light-dark(#eef2fa,#151e36);
+  --bus-bd:light-dark(#cbd5ea,#2a395e);
+  --stub:light-dark(#9aa6c0,#4d5f88);
+  --ch-core:light-dark(#1240e0,#7da2ff);
+  --ch-chatbox:light-dark(#0284c7,#38bdf8);
+  --ch-waiting:light-dark(#d97706,#fbbf24);
+  --ch-cli:light-dark(#7c3aed,#a78bfa);
+  --ch-native:light-dark(#059669,#34d399);
+  --ch-sys:light-dark(#be185d,#f472b6);
+  --red:light-dark(#c42020,#ff8d85);
+  --be:light-dark(#1240e0,#82a4ff);
+  --be-bg:light-dark(#e8efff,#162754);
+  --fe:light-dark(#047857,#34d399);
+  --fe-bg:light-dark(#e4f7ef,#0e3328);
+  --mac:light-dark(#6d28d9,#c084fc);
+  --mac-bg:light-dark(#f0e8ff,#2a164c);
+  --both:light-dark(#b45309,#fbbf24);
+  --both-bg:light-dark(#fef2d6,#3b2609);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
-header,section{padding:28px max(16px,calc((100vw - 1320px)/2))}
-header{background:var(--co);color:#fff;padding-block:26px}
-h1,h2{font-family:"Space Grotesk","PingFang SC","Microsoft YaHei",sans-serif;font-weight:600;line-height:1.15;margin:0}
-h1{font-size:clamp(28px,4vw,40px)}h2{font-size:26px}
-header p{margin:10px 0 0;max-width:70ch}
-section>p{max-width:70ch;margin:8px 0 18px}
-.zone{background:var(--zone)}
-#tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-button{font:600 16px "JetBrains Mono",Consolas,"Microsoft YaHei",monospace;min-height:44px;padding:0 16px;border:1.5px solid var(--hot);background:transparent;color:var(--hot);border-radius:4px;cursor:pointer}
-button[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
-button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-figure{margin:0}.scroll{overflow-x:auto}
-svg{display:block;width:100%;height:auto}#map{min-width:1180px}#seq{min-width:960px}
-figcaption{color:var(--mute);font-size:14px;margin-top:12px;max-width:90ch}
-svg text{font:13px Inter,"PingFang SC","Microsoft YaHei",sans-serif;fill:var(--ink)}
-svg .m{font-family:"JetBrains Mono",Consolas,monospace}svg .h{font:700 16px "JetBrains Mono",Consolas,monospace}
-svg .g{fill:var(--mute);font-size:12px}svg .lb{font-size:12px;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
-.zone svg .lb{stroke:var(--zone)}
-.box rect{fill:var(--box);stroke:var(--line);stroke-width:1.2}.box .top{fill:var(--zone);stroke:none}
-.data rect{stroke-dasharray:5 4}
-.e path{fill:none;stroke:var(--line);stroke-width:1.5}
-.pill rect{fill:var(--co);stroke:none}svg .pill text{fill:#fff;font-weight:700;font-size:15px}
-.sel .box,.sel .e,.sel .pill{opacity:.2}
-.sel .on{opacity:1}
-.sel .box.on>rect:first-child{stroke:var(--hot);stroke-width:2.4}
-.sel .e.on path{stroke:var(--hot);stroke-width:2.8;marker-end:url(#ah)}.sel .e.on .lb{fill:var(--hot)}
-.sel .box.on .me{opacity:.42}.sel .box.on .me.on{opacity:1}.sel .me.on .m{fill:var(--hot);font-weight:700}
-#steps{margin-top:22px}#steps h2{font-size:22px;margin-bottom:10px}
-#steps ol,#steps ul{margin:0;padding-left:1.5em;display:grid;gap:8px;max-width:86ch}
-code{font:.92em "JetBrains Mono",Consolas,monospace;overflow-wrap:anywhere;color:var(--hot)}
-#seq .life{stroke:var(--line);stroke-dasharray:3 5}#seq .msg{stroke:var(--ink);stroke-width:1.6;fill:none}#seq .stop{stroke:var(--red)}svg .red{fill:var(--red)}
-#seq .hd rect{fill:var(--co)}#seq .hd text{fill:#fff;font-weight:600;font-size:14px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Inter,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+header{background:var(--co);color:#fff;padding:22px max(20px,calc((100vw - 1380px)/2))}
+.head-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+h1,h2,h3{font-family:"Space Grotesk","PingFang SC","Microsoft YaHei",sans-serif;margin:0;line-height:1.18}
+h1{font-size:clamp(24px,3.2vw,34px);font-weight:700}
+header p{margin:8px 0 0;max-width:78ch;color:rgba(255,255,255,.9);font-size:14px}
+.theme-btn{border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:4px;padding:6px 12px;font:600 13px Inter,"PingFang SC",sans-serif;cursor:pointer}
+.theme-btn:hover{background:rgba(255,255,255,.15)}
+
+main{padding:18px max(20px,calc((100vw - 1380px)/2)) 44px}
+.toolbar{background:var(--surface);border:1.5px solid var(--lane-bd);border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;margin-bottom:16px;position:sticky;top:8px;z-index:40}
+.bar-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.btn-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bar-label{font-size:12px;font-weight:700;color:var(--mute);margin-right:2px;white-space:nowrap}
+.tbtn{font:600 13px "JetBrains Mono",Consolas,"Microsoft YaHei",monospace;padding:5px 11px;border-radius:4px;border:1.5px solid var(--hot);background:transparent;color:var(--hot);cursor:pointer}
+.tbtn:hover{background:var(--co-soft)}
+.tbtn[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.fbtn{font:600 12px Inter,"PingFang SC","Microsoft YaHei",sans-serif;padding:4px 10px;border-radius:4px;border:1px solid var(--lane-bd);background:transparent;color:var(--mute);cursor:pointer}
+.fbtn:hover{border-color:var(--hot);color:var(--ink)}
+.fbtn[aria-pressed=true]{background:var(--co-soft);border-color:var(--hot);color:var(--hot)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.lg-btn{display:inline-flex;align-items:center;gap:5px;font:600 11.5px Inter,"PingFang SC","Microsoft YaHei",sans-serif;padding:3px 8px;border-radius:4px;border:1px solid var(--lane-bd);background:transparent;color:var(--ink);cursor:pointer}
+.lg-btn:hover{border-color:var(--hot)}
+.lg-btn[aria-pressed=true]{background:var(--co-soft);border-color:var(--hot);color:var(--hot)}
+.lg-dot{width:12px;height:3px;display:inline-block;border-radius:1px}
+.lg-style{display:inline-flex;align-items:center;gap:5px;margin-left:4px;font-size:11.5px;color:var(--mute)}
+.lg-style i{width:14px;height:0;border-top:2px solid var(--mute);display:inline-block}
+.lg-style i.dash{border-top-style:dashed}
+.toggles{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12px;color:var(--mute)}
+.toggles label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.toggles input{accent-color:var(--co);cursor:pointer}
+.subbar{display:none;padding-top:8px;border-top:1px solid var(--lane-bd);align-items:center;gap:6px;flex-wrap:wrap}
+.subbar.show{display:flex}
+
+/* 总线架构画布：左侧 148px 独立层级标尺列 + 54px 左垂直总线槽 + 卡片主区 + 54px 右垂直总线槽 */
+.canvas-wrap{overflow-x:auto;padding-bottom:6px}
+.canvas{position:relative;min-width:1180px;padding:4px 54px 4px 0;display:flex;flex-direction:column;gap:42px}
+.bus-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:16;overflow:visible}
+
+/* 总线槽本体（纯底色无内部杂线，逻辑上按 6 条等宽子道并行分槽，后续可扩展为按通道精调宽窄） */
+.bus-shell-out{fill:var(--bus-bd);stroke:var(--bus-bd);stroke-width:2}
+.bus-shell{fill:var(--bus-fill);stroke:none}
+.bus-stub{fill:none;stroke:var(--stub);stroke-width:1.2;opacity:.45}
+.bus-stub.dim{opacity:.1}
+.bus-port{fill:var(--surface);stroke:var(--stub);stroke-width:1.2;opacity:.65}
+.bus-port.dim{opacity:.12}
+
+/* 总线内部点亮的等宽分道信号 */
+.sig{fill:none;stroke-linecap:butt;stroke-linejoin:miter;stroke-width:2.3}
+.sig.up{stroke-dasharray:5 3;stroke-width:2.1}
+.sig-tip rect{fill:var(--surface);stroke:var(--lane-bd);stroke-width:1;rx:3}
+.sig-tip text{font:600 10.5px Inter,"PingFang SC","Microsoft YaHei",sans-serif;fill:var(--ink);dominant-baseline:central;text-anchor:middle}
+
+/* 统一横向行带（左标尺列 + 右卡片区，保证上下对齐且总线条永不压标题） */
+.band{display:grid;grid-template-columns:148px 1fr;gap:54px;align-items:stretch;position:relative;z-index:10}
+.band-rail{background:var(--zone);border:1.5px solid var(--lane-bd);border-radius:4px;padding:10px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.band-rail.io{background:var(--surface);border-style:dashed}
+.band-body{background:var(--zone);border:1.5px solid var(--lane-bd);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:54px}
+.band-body.io{background:transparent;border:none;padding:0}
+.strip{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.io-box{background:var(--surface);border:1.5px solid var(--box-bd);border-radius:4px;padding:10px 14px;transition:opacity .16s,border-color .15s}
+.io-box.store{border-style:dashed}
+.io-box h3{font-size:14px;font-weight:700}
+.io-box p{margin:3px 0 0;font-size:12px;color:var(--mute)}
+.io-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.io-chip{font:11.5px "JetBrains Mono",Consolas,monospace;background:var(--zone);color:var(--ink);padding:1px 6px;border-radius:3px}
+
+/* 六层泳道（直角框） */
+#lanes{display:flex;flex-direction:column;gap:42px;position:relative;z-index:10}
+.lane-top{display:flex;align-items:center;gap:6px}
+.lane-num{font:700 11px "JetBrains Mono",Consolas,monospace;background:var(--co);color:#fff;padding:1px 6px;border-radius:3px}
+.lane-num.io{background:var(--box-bd)}
+.lane-title{font-size:14px;font-weight:700}
+.lane-desc{font-size:11.5px;color:var(--mute);line-height:1.4}
+.lane-row{display:grid;gap:14px;align-items:stretch}
+.lane-row.c2{grid-template-columns:2fr 1fr}
+.lane-row.c3{grid-template-columns:repeat(3,1fr)}
+.lane-row.c4{grid-template-columns:repeat(4,1fr)}
+.lane-row.c5{grid-template-columns:repeat(5,1fr)}
+
+/* 直角模块卡片 */
+.card{background:var(--surface);border:1.5px solid var(--box-bd);border-radius:4px;cursor:pointer;transition:opacity .16s,border-color .15s;display:flex;flex-direction:column;overflow:hidden}
+.card:hover{border-color:var(--hot)}
+.card.data{border-style:dashed}
+.card-hd{background:var(--zone);padding:7px 10px;border-bottom:1px solid var(--lane-bd)}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.card-name{font:700 14px "JetBrains Mono",Consolas,monospace;color:var(--ink)}
+.owner{font:600 10.5px Inter,"PingFang SC",sans-serif;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.o-be{background:var(--be-bg);color:var(--be)}
+.o-fe{background:var(--fe-bg);color:var(--fe)}
+.o-mac{background:var(--mac-bg);color:var(--mac)}
+.o-both{background:var(--both-bg);color:var(--both)}
+.card-sub{font-size:11.5px;color:var(--mute);margin-top:2px}
+.card-bd{padding:8px 10px;flex:1}
+.server-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.spill{font:700 12px "JetBrains Mono",Consolas,monospace;padding:3px 9px;border-radius:3px;background:var(--co);color:#fff;border:none;cursor:pointer;opacity:.9}
+.spill:hover,.spill.on{opacity:1;outline:2px solid var(--hot);outline-offset:1px}
+.methods{display:grid;gap:3px}
+.methods.cols2{grid-template-columns:1fr 1fr;gap:3px 10px}
+.methods.cols3{grid-template-columns:repeat(3,1fr);gap:3px 10px}
+.me{padding:2px 4px;border-radius:3px}
+.me-name{font:600 12px "JetBrains Mono",Consolas,monospace;color:var(--ink);display:block}
+.me-desc{font-size:11px;color:var(--mute);display:block;line-height:1.3}
+.compact .me-desc{display:none}
+.compact .methods{display:flex;flex-wrap:wrap;gap:4px}
+.compact .me{background:var(--zone);padding:1px 6px}
+.compact .me-name{font-size:11.5px;font-weight:500}
+
+/* 聚焦态 */
+.has-focus .card,.has-focus .io-box{opacity:.24}
+.has-focus .card.on,.has-focus .io-box.on{opacity:1;border-color:var(--hot);border-width:2px}
+.has-focus .card.focus-main{box-shadow:0 0 0 3px var(--co-soft)}
+.has-focus .card.on .me{opacity:.4}
+.has-focus .card.on .me.on{opacity:1;background:var(--co-soft)}
+.has-focus .card.on .me.on .me-name{color:var(--hot);font-weight:700}
+.card.role-dim{opacity:.18}
+
+/* 详情与步骤栏 */
+.detail{margin-top:18px;background:var(--surface);border:1.5px solid var(--lane-bd);border-radius:4px;padding:16px 18px}
+.detail h2{font-size:18px;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.detail p.lead{margin:0 0 10px;color:var(--mute);font-size:13px}
+.detail ol,.detail ul{margin:0;padding-left:1.4em;display:grid;gap:6px;max-width:96ch}
+.detail li{font-size:13.5px}
+code{font:.9em "JetBrains Mono",Consolas,monospace;color:var(--hot);background:var(--co-soft);padding:1px 4px;border-radius:3px}
+.dep-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.dep-box{background:var(--zone);border:1px solid var(--lane-bd);border-radius:4px;padding:10px 12px}
+.dep-box h3{font-size:12.5px;margin-bottom:8px;color:var(--mute)}
+.dep-links{display:flex;flex-wrap:wrap;gap:6px}
+.dep-link{font:600 12px "JetBrains Mono",Consolas,monospace;padding:3px 8px;border-radius:3px;border:1px solid var(--lane-bd);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.dep-link:hover{border-color:var(--hot);color:var(--hot)}
+.dep-link small{font-family:Inter,"PingFang SC",sans-serif;font-weight:400;color:var(--mute)}
+
+/* 时序图 */
+.seq-section{margin-top:22px;background:var(--zone);border:1.5px solid var(--lane-bd);border-radius:4px;padding:18px 20px}
+.seq-section h2{font-size:20px}
+.seq-section p{margin:6px 0 14px;color:var(--mute);font-size:13.5px;max-width:80ch}
+.seq-wrap{overflow-x:auto}
+#seq{display:block;width:100%;min-width:920px;height:auto}
+#seq text{font:12.5px Inter,"PingFang SC","Microsoft YaHei",sans-serif;fill:var(--ink)}
+#seq .life{stroke:var(--box-bd);stroke-width:1.3;stroke-dasharray:3 5}
+#seq .msg{stroke:var(--ink);stroke-width:1.6;fill:none}
+#seq .stop{stroke:var(--red)}
+#seq .lb{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--zone);stroke-width:5px;stroke-linejoin:round}
+#seq .lb.red{fill:var(--red)}
+#seq .hd rect{fill:var(--co);rx:4}
+#seq .hd text{fill:#fff;font-weight:600;font-size:13px}
+.foot-note{margin-top:12px;font-size:12.5px;color:var(--mute)}
+@media (max-width:900px){.dep-cols,.strip{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-<h1>AIChat_MCP 源码架构图</h1>
-<p>七个工具都从 server.py 进来，它只管参数和回话，真正的活在下面各模块里。src/aichat_mcp 共 22 个模块，加上 windows/ 和 macos/ 两个系统文件夹，约 6100 行，按 2026-12-30 的代码画。</p>
+  <div class="head-row">
+    <div>
+      <h1>AIChat_MCP 源码架构图</h1>
+      <p>沿用直角工程排版，按六层职责与前后端分工排布 22 个 Python 模块与 <code>windows/</code>、<code>macos/</code> 系统目录（约 6100 行，2026-12-30）。横竖总线槽内部按 6 条等宽子道并行分槽（后续扩展可直接加宽增道），每个模块引脚与箭头位置绑定对应子道，点选工具、通道或卡片时错落点亮、紧贴并行且绝不重叠。</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">切换明暗</button>
+  </div>
 </header>
-<section>
-<div id="tools" role="group" aria-label="选一个工具，看它经过哪些模块"></div>
-<figure>
-<div class="scroll"><svg id="map" role="img" aria-label="AIChat_MCP 各模块、主要方法和依赖关系：server.py 分发到左边的文档模块和右边的通知模块，底层是 project.py 和 i18n.py"></svg></div>
-<figcaption>箭头从调用方指向被调用方。左半边管文档，右半边管通知。project.py、i18n.py 和 apps.py 好多模块都用，画线会糊成一片，所以没画。server.py 和 delivery.py 还引用了 system.py 的 Desktop 接口，也略去了。以下划线开头的是模块内部方法，只列了主要的。</figcaption>
-</figure>
-<div id="steps" aria-live="polite"></div>
-</section>
-<section class="zone">
-<h2>cli 送法：notify 马上返回，后台进程接手</h2>
-<p>通知交给一个独立的后台进程去办，发起方不用等。几个进程之间不直接通话，全靠 .collab/ 里的文件传话，stop 也是这样叫停的。</p>
-<figure>
-<div class="scroll"><svg id="seq" role="img" aria-label="cli 送法时序：MCP 服务写任务文件并启动后台进程后立即返回，后台进程启动对方命令行、刷新心跳、检查叫停，最后写回结果"></svg></div>
-<figcaption>黑线是正常流程，从上到下依次发生；红线是用户中途叫停。</figcaption>
-</figure>
-</section>
+<main>
+  <div class="toolbar">
+    <div class="bar-row">
+      <div class="btn-group" id="tools" role="group" aria-label="选一个 MCP 工具点亮总线路径"></div>
+      <div class="toggles">
+        <label><input type="checkbox" id="chkCompact" checked> 精简卡片</label>
+        <label><input type="checkbox" id="chkLabels" checked> 交互时显示路径说明</label>
+      </div>
+    </div>
+    <div class="bar-row">
+      <div class="btn-group" id="owners" role="group" aria-label="按分工筛选">
+        <span class="bar-label">分工筛选：</span>
+        <button class="fbtn" data-o="all" aria-pressed="true" type="button">全部</button>
+        <button class="fbtn" data-o="be" aria-pressed="false" type="button">后端（Claude）</button>
+        <button class="fbtn" data-o="fe" aria-pressed="false" type="button">前端（Codex）</button>
+        <button class="fbtn" data-o="mac" aria-pressed="false" type="button">前端-Mac</button>
+      </div>
+      <div class="legend" id="busLegend" role="group" aria-label="按总线子道点亮"></div>
+    </div>
+    <div class="subbar" id="notifySub">
+      <span class="bar-label">notify 通道分支：</span>
+      <button class="fbtn" data-sub="all" aria-pressed="true" type="button">全部通道</button>
+      <button class="fbtn" data-sub="chatbox" aria-pressed="false" type="button">chatbox 窗口粘贴 + 排队</button>
+      <button class="fbtn" data-sub="cli" aria-pressed="false" type="button">cli 后台命令行</button>
+      <button class="fbtn" data-sub="native" aria-pressed="false" type="button">native 同软件会话消息</button>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="canvas compact" id="canvas">
+      <svg class="bus-layer" id="busSvg" aria-hidden="true"></svg>
+      <div class="band">
+        <div class="band-rail io">
+          <div class="lane-top"><span class="lane-num io">IN</span><span class="lane-title">调用入口</span></div>
+          <span class="lane-desc">stdio MCP 与终端 CLI 两条入口</span>
+        </div>
+        <div class="band-body io">
+          <div class="strip" data-row-band="entry">
+            <div class="io-box" data-k="caller">
+              <h3>Agent 客户端（stdio MCP）</h3>
+              <p>Claude、Codex、Antigravity 启动本地子进程，通过标准输入输出调用 7 个工具，不开网络端口。</p>
+            </div>
+            <div class="io-box" data-k="term">
+              <h3>用户终端（CLI 入口）</h3>
+              <p>直接执行 <code>python -P -m aichat_mcp doctor</code>、<code>stop</code> 或 <code>progress</code>，其中 <code>doctor</code> 不依赖 <code>mcp</code>。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="lanes"></div>
+      <div class="band">
+        <div class="band-rail io">
+          <div class="lane-top"><span class="lane-num io">FS</span><span class="lane-title">本地存储</span></div>
+          <span class="lane-desc">共享文档进 Git，运行态只留本机</span>
+        </div>
+        <div class="band-body io">
+          <div class="strip" data-row-band="storage">
+            <div class="io-box store" data-k="docs">
+              <h3>项目 <code>docs/</code>（进 Git）</h3>
+              <p>唯一事实来源，没装工具也能照格式手写与合并。</p>
+              <div class="io-chips">
+                <span class="io-chip">collab/roles.json</span>
+                <span class="io-chip">collab/threads/</span>
+                <span class="io-chip">各方计划与执行记录</span>
+                <span class="io-chip">progress.md</span>
+              </div>
+            </div>
+            <div class="io-box store" data-k="collab">
+              <h3>本机 <code>.collab/</code>（不进 Git）</h3>
+              <p>自动生成 <code>.gitignore</code>，仅保存本机运行时状态。</p>
+              <div class="io-chips">
+                <span class="io-chip">addresses.json</span>
+                <span class="io-chip">rounds.json</span>
+                <span class="io-chip">seen-*.json</span>
+                <span class="io-chip">write.lock</span>
+                <span class="io-chip">cli/ · waiting/</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="detail" id="detail" aria-live="polite"></div>
+
+  <section class="seq-section">
+    <h2><code>cli</code> 送法：<code>notify</code> 马上返回，后台进程接手</h2>
+    <p>通知交给一个独立的后台进程去办，发起方不用等。几个进程之间不直接通话，全靠 <code>.collab/</code> 里的文件传话，<code>stop</code> 也是这样叫停的。</p>
+    <div class="seq-wrap">
+      <svg id="seq" role="img" aria-label="cli 送法时序：MCP 服务写任务文件并启动后台进程后立即返回，后台进程启动对方命令行、刷新心跳、检查叫停，最后写回结果"></svg>
+    </div>
+    <p class="foot-note">说明：所有跨模块路径都收束在横竖灰色总线框架内部，合并共享段以杜绝乱线。<code>project.py</code>、<code>i18n.py</code> 为全库通用底层，点击卡片可单独查看其关联。按 <code>Esc</code> 返回全图。</p>
+  </section>
+</main>
 <script>
 {
-const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const X=[0,268,536,804,1072], W=204, R2=304, ROW=34, HEAD=60;
-// 模块：列、行、说明、[方法, 一句话]
-const M={
- scaffold:{c:0,r:2,t:'init：搭文档',m:[['init_project','选语言、按角色列表搭骨架'],['default_roles','读 workflow.json 默认角色'],['_new_role','校验并生成一方的角色'],['_templates','四层模板叠在一起'],['_build','生成全部文件内容'],['_fill','填占位与按角色重复行'],['missing_rows','新角色还要手工补哪几行'],['in_current_language','取当前语言的词句']]},
- progress:{c:1,r:2,t:'生成进度表',m:[['refresh','刷新，失败只回原因'],['_page','拼出整页（含暂停一栏）'],['_read_plan','读一份计划的主表'],['_topics','还开着的主题']]},
- doctor:{c:1,r:2,dy:224,t:'doctor：只读自检，不泄隐私',m:[['main','终端入口，免装 mcp 也能跑'],['report','逐段自检，出错隔离只写类型'],['_tool','版本、安装方式与代码/JSON 新旧'],['_system','系统、语言、锁屏与可达性'],['_host','窗口、版本、权限与 Mac 包'],['_app','命令行、插件、对话目录与链接'],['_caller','客户端、启动链与对话识别'],['_roles','登记与卡住项，严格零写入']]},
- records:{c:2,r:2,t:'new：开帖、记录、计划',m:[['new_post','在当天末尾开一帖'],['new_log','追加一节执行记录'],['new_plan_item','主表加一行、留详情'],['post_types','列出 8 种类型，给 new 说明用'],['_type','统一帖子类型，别的拒绝'],['_day_file','找当天文件，满了续卷'],['_with_rows','登记到索引表'],['split_row','拆表格的一行']]},
- delivery:{c:3,r:2,t:'notify：校验并拼通知',m:[['notify','查帖子、下一步、编号、次数']]},
- router:{c:3,r:2,dy:122,t:'按位置和双方关系挑通道',m:[['pick','直接发或走登记通道'],['channel_of','按登记的位置查通道'],['Channel','一条通道的约定'],['Send','通道送法接口']]},
- rounds:{c:4,r:2,t:'防止停不下来',m:[['user_spoke','核对编号，该停就拦'],['check_limit','查自动通知有没有满上限'],['restart','用户开口时立刻清零计数'],['record','记下编号和次数'],['mark','通知首尾的编号'],['stop','写下叫停时间'],['waiting_for_user','叫停后是否还在等用户开口'],['is_stopped','这条通知叫停了吗']]},
- native:{c:4,r:2,dy:360,t:'会话消息通道：同软件直发',m:[['available','同软件有会话名且非云端对话'],['send','写好通知让 Agent 自己发'],['registered','建联后的会话消息提示']]},
- data:{c:0,r:3,d:1,n:'随包数据',t:'加一种就加一个文件',m:[['agents/','一家软件一个 JSON'],['hosts/','一种窗口宿主一个 JSON'],['languages/','messages、words、共用模板'],['workflows/software/','编程的角色和专有模板']]},
- apps:{c:0,r:3,dy:224,t:'各家软件的设置，按键取',m:[['setting','取一项，如 cli.program'],['wording','告诉 Agent 怎么发消息'],['fill','填启动参数里的占位'],['merge','合上用户自己的规则']]},
- posts:{c:1,r:3,t:'check：读帖子',m:[['check','别人发的、没看过的'],['has_read','对方用 check 看过这篇没有'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['asks','「下一步」有没有点名谁'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
- hosts:{c:1,r:3,dy:360,t:'窗口宿主的设置',m:[['setting','取窗口识别和标题规则'],['name','提示里给人看的名字'],['names','列出全部宿主'],['bundles','Mac 软件包名'],['extensions','插件安装目录规则'],['shows','标题里有没有这个项目'],['names_project','标题里带不带项目名'],['runs','按路径规则判断程序归属'],['launcher','从启动链认出宿主软件'],['heading','取当前标签或对话名，首页为空']]},
- chatbox:{c:2,r:3,t:'chatbox 通道：粘贴进聊天框',m:[['send','查对话和窗口后粘贴、记次数'],['registered','建联后的窗口与重连提示'],['put_away','桌面窗口是不是收进托盘'],['_bring_out','用户停手后再用链接叫出'],['_deliver','等用户停手再开始，忙抛 Busy'],['_paste','切窗口、探空输入框再粘贴'],['_open_conversation','按需先 leave 再开链接切回并聚焦'],['_run_command','借命令面板找输入框'],['_check_and_send','最多核对 5 次，一致才回车'],['_read_back','读回核对，空框按左防采纳建议'],['_press','确认窗口没变再按键'],['_BorrowedClipboard','内存备份、识别远程写回并归还']]},
- waiting:{c:2,r:3,dy:504,t:'忙时转后台排队（最长 30 分）',m:[['ahead','查同一方有无排队、防重复'],['add','加锁防重、入队启本进程线程'],['status','给 check 汇报排队与最终结果'],['active','哪些角色还有排队通知'],['_Turn','管空闲/有字/不可还剪贴板退避'],['_work','后台线程轮询：查叫停/锁屏/已读'],['_send','重查地址和上限后再投递'],['_start','在本进程开守护线程，随软件退出']]},
- addresses:{c:3,r:3,t:'register：回信地址',m:[['register','登记位置、窗口、标题和对话号'],['_place_here','按启动链挑本软件的位置'],['_from_url','核对 chat_url 并要求带标题'],['_explain_relayed','按名查不到唯一会话时说原因'],['load_addresses','读全部地址'],['locate','找回窗口并刷新缓存'],['seek','只找窗口不改登记，给自检用'],['save_session','记下专用会话编号']]},
- conversations:{c:3,r:3,dy:370,t:'按对话编号自动重连',m:[['Caller','这次是谁在调用工具'],['current','认出正在调用的对话编号'],['given','软件交过来的原始编号'],['relayed','软件转手没带编号时按名查'],['running','按 chat_name 查正在忙的会话'],['from_url','严格核对网址并提取编号'],['is_from','是不是本软件窗口发起'],['rule','客户端名命中哪条规则'],['folder','设置里写死的对话目录'],['exists','对话还在不在本机'],['link','拼出打开对话的链接']]},
- cli:{c:4,r:3,t:'background 通道：后台命令行',m:[['find','找到命令行程序'],['search','找命令行并说明来自哪条规则'],['send','写任务、记次数、马上返回'],['registered','建联后的命令行与审核提示'],['run','后台进程入口，交 jobs 轮流做'],['_work','跑命令行、管超时与心跳'],['_command','拼三家各自的命令'],['_read_log','从输出里读结果'],['_kill','连子进程一起结束'],['status','给 check 看进展'],['active','哪些还在跑']]},
- jobs:{c:4,r:3,dy:468,t:'后台任务公共队列（cli/waiting）',m:[['Queue','存任务、加锁认领、报平安、轮流'],['Job','后台任务记录基类'],['alive','查心跳有没有超时'],['launch','脱离父进程启动后台 worker']]},
- project:{c:0,r:4,w:472,cols:2,t:'底层：角色、读写文件、加锁',m:[['read_roles','读 roles.json，路径越界就拒绝'],['find_role','按名字或 id 找角色'],['auto_stop','自动通知几次就停'],['project_language','项目用哪种语言'],['in_project_language','装饰器：全程用项目语言'],['dump_roles','生成 roles.json 内容'],['read_text','统一编码和换行'],['write_text','先写临时文件再替换'],['write_lock','同一时间只有一个在写'],['state_folder','建 .collab/，不进 Git']]},
- i18n:{c:2,r:4,t:'底层：中英文',m:[['tr','工具说的一句话'],['word','写进文档的词'],['every','所有语言的所有写法'],['pattern','认词用的正则'],['speaking','这次调用用哪种语言'],['find_language','按名字找语言包']]},
- system:{c:3,r:4,t:'桌面操作接口与系统表',m:[['current','按当前系统取桌面实现'],['Desktop','窗口/自检/链接/空闲/锁屏/剪贴板'],['Seen','自检看到的顶层窗口摘要'],['UserInput','用户动没动键鼠'],['Window','窗口句柄和标题'],['ActivitySample','触发层报告：动没动、能不能切'],['Interrupted','用户动了，先让开'],['Busy','一直忙，转后台排队'],['InUse','输入框有字，延后再看'],['Unkeepable','剪贴板还不了，换了再试'],['UnconfirmedPaste','粘贴后核对失败，禁重试']]},
- idle:{c:2,r:4,dy:314,t:'规则层：停手才送、动了就让开',m:[['Stillness','从采样算停手了多久'],['IdleWatcher','停手 5 秒放行，锁过屏不再补送']]},
- windows:{c:4,r:4,n:'windows/',t:'Windows：触发、桌面、剪贴板',m:[['InputWatcher','触发层：监听键鼠，只看动没动'],['_reachable','触发层：拦 UAC、全屏与锁屏'],['_locked','触发层：查是否锁屏'],['Win32Desktop','窗口、按键、自检、启动链'],['_processes','枚举父子进程防 PID 复用'],['_version','读程序文件里的版本号'],['_is_elevated','对方是否管理员权限'],['Clipboard','备份、归还剪贴板（普通位图跨进程）'],['_open_clipboard','打开剪贴板'],['_check_owner','原程序卡住 0.5 秒就停'],['_refuse_fragile','先看格式名，拦剪切/表格/密码'],['_fill_clipboard','按顺序写回，失败时释放句柄']]},
- macos:{c:3,r:4,dy:498,n:'macos/',t:'Mac：触发、桌面、剪贴板',m:[['Activity','触发层：系统计数、计时、锁屏'],['MacDesktop','核对控件后粘贴、回车'],['Windows','按应用包和窗口号找窗口'],['Editor','核对输入框和当前对话'],['Clipboard','只借能原样归还的内容']]},
-};
-const rowsOf=k=>Math.ceil(M[k].m.length/(M[k].cols||1)), hOf=k=>HEAD+rowsOf(k)*ROW+8;
-const tall=r=>Math.max(...Object.keys(M).filter(k=>M[k].r===r).map(k=>(M[k].dy||0)+hOf(k)));
-const R3=R2+tall(2)+66, R4=R3+tall(3)+66, R5=R4+tall(4)+58, Y={2:R2,3:R3,4:R4};
-for(const k in M){const b=M[k];b.x=X[b.c];b.y=Y[b.r]+(b.dy||0);b.w=b.w||W;b.h=hOf(k);b.n=b.n||k+'.py'}
-const bot=k=>M[k].y+M[k].h, SY=92, SH=148, SB=SY+SH;
-// 连线：路径点、文字、文字位置
-const E={
- 's-scaffold':[[[102,SB],[102,R2]]],
- 's-posts':[[[236,SB],[236,R3+30],[268,R3+30]]],
- 's-progress':[[[370,SB],[370,R2]],'init、new、notify 后刷新',370,SB+34],
- 's-doctor':[[[488,SB],[488,M.doctor.y+24],[472,M.doctor.y+24]]],
- 's-records':[[[638,SB],[638,R2]]],
- 's-delivery':[[[870,SB],[870,R2]]],
- 's-router':[[[1022,SB],[1022,M.router.y+24],[1008,M.router.y+24]]],
- 's-addresses':[[[1034,SB],[1034,R3+30],[1008,R3+30]]],
- 's-conversations':[[[1044,SB],[1044,M.conversations.y+24],[1008,M.conversations.y+24]]],
- 's-native':[[[1054,SB],[1054,M.native.y+24],[1072,M.native.y+24]]],
- 's-rounds':[[[1174,SB],[1174,R2]]],
- 's-cli':[[[1276,SY+72],[1292,SY+72],[1292,R3+26],[1276,R3+26]]],
- 's-waiting':[[[508,SB],[508,M.waiting.y+24],[536,M.waiting.y+24]]],
- 's-system':[[[1276,SY+48],[1308,SY+48],[1308,R4-24],[950,R4-24],[950,R4]]],
- 'progress-records':[[[472,R2+26],[536,R2+26]],'拆表格',503,R2+18],
- 'progress-posts':[[[268,R2+160],[248,R2+160],[248,R3+50],[268,R3+50]],'查最后一帖',248,R3-54],
- 'doctor-hosts':[[[268,M.doctor.y+260],[238,M.doctor.y+260],[238,M.hosts.y+24],[268,M.hosts.y+24]]],
- 'doctor-addresses':[[[472,M.doctor.y+120],[514,M.doctor.y+120],[514,R3-30],[824,R3-30],[824,R3]]],
- 'doctor-conversations':[[[472,M.doctor.y+160],[504,M.doctor.y+160],[504,R3-22],[794,R3-22],[794,M.conversations.y+30],[804,M.conversations.y+30]]],
- 'doctor-chatbox':[[[472,M.doctor.y+200],[494,M.doctor.y+200],[494,R3-12],[590,R3-12],[590,R3]]],
- 'doctor-cli':[[[472,M.doctor.y+80],[748,M.doctor.y+80],[748,R3-36],[1110,R3-36],[1110,R3]]],
- 'doctor-waiting':[[[472,M.doctor.y+240],[486,M.doctor.y+240],[486,M.waiting.y+40],[536,M.waiting.y+40]]],
- 'doctor-rounds':[[[472,M.doctor.y+40],[1016,M.doctor.y+40],[1016,R2+230],[1072,R2+230]]],
- 'doctor-system':[[[268,M.doctor.y+300],[220,M.doctor.y+300],[220,R4-32],[840,R4-32],[840,R4]]],
- 'records-posts':[[[600,bot('records')],[600,R3-42],[430,R3-42],[430,R3]],'查上一帖',512,R3-49],
- 'delivery-posts':[[[804,R2+44],[758,R2+44],[758,R3-18],[504,R3-18],[504,R3+30],[472,R3+30]],'找帖、查下一步',650,R3-13],
- 'delivery-rounds':[[[1008,R2+26],[1072,R2+26]],'核对编号',1041,R2+18],
- 'delivery-router':[[[906,bot('delivery')],[906,M.router.y]],'挑通道',906,bot('delivery')+14],
- 'delivery-waiting':[[[804,R2+88],[752,R2+88],[752,M.waiting.y+24],[740,M.waiting.y+24]],'忙则排队',752,R3-54],
- 'delivery-addresses':[[[804,R2+72],[780,R2+72],[780,R3-26],[846,R3-26],[846,R3]],'取地址',814,R3-33],
- 'router-chatbox':[[[804,M.router.y+90],[766,M.router.y+90],[766,R3+30],[740,R3+30]],'chatbox',766,M.router.y+154],
- 'router-cli':[[[1008,M.router.y+90],[1038,M.router.y+90],[1038,R3+26],[1072,R3+26]],'background',1038,R3-42],
- 'router-native':[[[1008,M.router.y+154],[1072,M.router.y+154]],'会话消息',1040,M.router.y+146],
- 'chatbox-addresses':[[[740,R3+112],[804,R3+112]],'找窗口',772,R3+104],
- 'chatbox-conversations':[[[740,M.conversations.y+54],[804,M.conversations.y+54]],'查存在、拼链接',772,M.conversations.y+46],
- 'chatbox-hosts':[[[536,M.hosts.y+42],[472,M.hosts.y+42]],'宿主名',504,M.hosts.y+34],
- 'chatbox-system':[[[740,R3+370],[768,R3+370],[768,R4+26],[804,R4+26]],'链接、按键',768,R4-32],
- 'waiting-router':[[[740,M.waiting.y+64],[758,M.waiting.y+64],[758,M.router.y+148],[804,M.router.y+148]],'重送通道',758,M.waiting.y+56],
- 'waiting-jobs':[[[740,M.waiting.y+210],[774,M.waiting.y+210],[774,bot('conversations')+22],[1174,bot('conversations')+22],[1174,bot('jobs')]],'排队/心跳',970,bot('conversations')+15],
- 'waiting-posts':[[[536,M.waiting.y+90],[494,M.waiting.y+90],[494,R3+70],[472,R3+70]],'看过没',494,M.waiting.y+82],
- 'waiting-addresses':[[[740,M.waiting.y+120],[760,M.waiting.y+120],[760,R3+240],[804,R3+240]]],
- 'waiting-rounds':[[[740,M.waiting.y+160],[784,M.waiting.y+160],[784,R4-36],[1294,R4-36],[1294,R2+180],[1276,R2+180]]],
- 'waiting-system':[[[638,bot('waiting')],[638,R4-18],[880,R4-18],[880,R4]],'空闲/可达',758,R4-24],
- 'cli-jobs':[[[1174,bot('cli')],[1174,M.jobs.y]],'排队/心跳',1174,bot('cli')+14],
- 'jobs-rounds':[[[1276,M.jobs.y+60],[1302,M.jobs.y+60],[1302,R2+140],[1276,R2+140]]],
- 'addresses-conversations':[[[906,bot('addresses')],[906,M.conversations.y]],'取对话编号',906,bot('addresses')+14],
- 'addresses-hosts':[[[804,R3+180],[780,R3+180],[780,bot('chatbox')+18],[504,bot('chatbox')+18],[504,M.hosts.y+100],[472,M.hosts.y+100]],'认项目标题',638,bot('chatbox')+12],
- 'conversations-rounds':[[[1008,M.conversations.y+120],[1058,M.conversations.y+120],[1058,R2+180],[1072,R2+180]]],
- 'conversations-apps':[[[804,M.conversations.y+164],[776,M.conversations.y+164],[776,R4-42],[236,R4-42],[236,M.apps.y+160],[204,M.apps.y+160]]],
- 'hosts-apps':[[[268,M.hosts.y+42],[204,M.hosts.y+42]]],
- 'hosts-data':[[[268,M.hosts.y+14],[224,M.hosts.y+14],[224,R3+80],[204,R3+80]]],
- 'cli-addresses':[[[1072,R3+112],[1008,R3+112]],'会话编号',1040,R3+104],
- 'cli-rounds':[[[1276,R3+68],[1298,R3+68],[1298,R2+110],[1276,R2+110]],'叫停了吗',1298,R3-20],
- 'native-addresses':[[[1120,bot('native')],[1120,R3-20],[960,R3-20],[960,R3]]],
- 'native-rounds':[[[1174,M.native.y],[1174,bot('rounds')]]],
- 'addresses-system':[[[804,R3+152],[788,R3+152],[788,R4+64],[804,R4+64]],'列出窗口',788,R4+56],
- 'windows-hosts':[[[1174,bot('windows')],[1174,R4+tall(4)+22],[370,R4+tall(4)+22],[370,bot('hosts')]]],
- 'macos-hosts':[[[906,bot('macos')],[906,R4+tall(4)+22],[370,R4+tall(4)+22],[370,bot('hosts')]]],
- 'system-windows':[[[1008,R4+52],[1072,R4+52]],'Windows',1040,R4+44],
- 'windows-system':[[[1072,R4+96],[1008,R4+96]],'实现',1040,R4+88],
- 'system-macos':[[[906,bot('system')],[906,M.macos.y]],'Mac',906,bot('system')+46],
- 'windows-idle':[[[1072,R4+380],[1040,R4+380],[1040,bot('system')+24],[772,bot('system')+24],[772,M.idle.y+100],[740,M.idle.y+100]],'用同一份规则',830,bot('system')+18],
- 'macos-idle':[[[804,M.macos.y+24],[772,M.macos.y+24],[772,M.idle.y+100],[740,M.idle.y+100]]],
- 'chatbox-idle':[[[740,R3+430],[748,R3+430],[748,M.idle.y+24],[740,M.idle.y+24]]],
- 'waiting-idle':[[[740,M.waiting.y+250],[754,M.waiting.y+250],[754,M.idle.y+40],[740,M.idle.y+40]]],
- 'idle-system':[[[740,M.idle.y+64],[804,M.idle.y+64]]],
- 'scaffold-data':[[[102,bot('scaffold')],[102,R3]],'读模板',102,R3-26],
- 'apps-data':[[[102,M.apps.y],[102,bot('data')]]],
- 'project-docs':[[[120,bot('project')],[120,R5]]],
- 'project-collab':[[[440,bot('project')],[440,R5]]],
-};
-const T={
- init:{d:'给项目搭好协作文档，已有的文件不动',e:['s-scaffold','scaffold-data','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['scaffold.init_project','scaffold.default_roles','scaffold._new_role','scaffold._templates','scaffold._build','scaffold._fill','scaffold.missing_rows','scaffold.in_current_language','data.languages/','data.workflows/software/','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','posts.read_posts','posts._posts_in','project.*','i18n.*'],
-  s:['`server._repo` 确认项目路径是存在的完整路径；传入的 `roles` 先由 `server.NewRole` 严格校验键名。','`scaffold.init_project` 定下语言。新项目按 `roles` 列表用 `_new_role` 逐个校验并生成角色（不传则用 `default_roles` 的默认三方）；已有 roles.json 时再传 `roles` 会报错，不传则以它为准给新加的角色补文件。','`_templates` 把模板叠起来，后面的盖过前面的：共用英文、共用本语言、工作流英文、工作流本语言。','`_build` 和 `_fill` 填好占位并按角色重复行，得到每个文件的内容。','`project.write_lock` 加锁，只写还不存在的文件。','`progress.refresh` 生成 docs/progress.md；回话先列出实际有哪几方，`missing_rows` 说明 CLAUDE.md 和文档地图还要手工补哪几行。']},
- new:{d:'开一条帖子、执行记录或计划事项，正文留给 Agent 填',e:['s-records','records-posts','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['records.*','posts.read_posts','posts._posts_in','posts.placeholder','progress.refresh','progress._page','progress._read_plan','progress._topics','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`server.new` 按类型分给 `new_post`、`new_log` 或 `new_plan_item`。','`new_post` 先用 `_type` 把帖子类型统一成 8 种之一，别的写法直接拒绝；加锁后用 `posts.read_posts` 找到要回复的那一帖，沿用它的主题号。','`_day_file` 找到当天的文件，超过 3000 行就换下一卷。','写好时间、锚点、链接和「待写」占位；`_with_rows` 算好索引要加的行。','全部算完才用 `write_text` 落盘，前面出错就一个字都不写。','返回占位在哪，由 Agent 自己填正文；最后刷新进度表。']},
- check:{d:'列出没看过的帖子、没写完的草稿和后台任务／排队通知的进展',e:['s-posts','s-cli','s-waiting','cli-jobs','waiting-jobs','project-docs','project-collab'],
-  m:['posts.check','posts.drafts','posts._writer','posts.read_posts','posts._posts_in','posts.placeholder','cli.status','waiting.status','jobs.Queue','jobs.alive','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`posts.read_posts` 读出全部往来帖，`_posts_in` 从 Markdown 里认出标题、作者、主题和下一步。','`posts.check` 对照 .collab/ 里的 seen 文件，挑出别人发的、没看过的，再记成已看；署名是谁由 `_writer` 认。','`posts.drafts` 找出自己开了头、还没填正文的帖子。','`cli.status` 汇总每个角色最近一条后台命令行任务；`waiting.status` 列出正在排队的通知，并把发通知方已结束的排队结果汇报一次（受 `mark_read` 控制）。']},
- register:{d:'登记一方的回信地址',e:['s-addresses','s-conversations','s-router','s-native','s-system','apps-data','hosts-data','hosts-apps','addresses-conversations','addresses-hosts','addresses-system','conversations-rounds','conversations-apps','windows-hosts','system-windows','windows-system','macos-hosts','system-macos','router-chatbox','router-cli','project-docs','project-collab'],
-  m:['apps.*','data.agents/','data.hosts/','hosts.*','conversations.Caller','conversations.current','conversations.relayed','conversations.running','conversations.from_url','conversations.is_from','conversations.exists','conversations.link','addresses.register','addresses._place_here','addresses._from_url','addresses._explain_relayed','addresses.load_addresses','router.channel_of','chatbox.registered','cli.registered','native.registered','system.current','system.Desktop','system.Window','windows.Win32Desktop','windows._processes','macos.MacDesktop','macos.Windows','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`system.current` 查系统表：Windows 上导入 `Win32Desktop`，Mac 上导入 `MacDesktop`，别的系统返回空，只能登记不依赖窗口的位置。','`server._caller` 把 MCP 客户端名字、`meta` 和环境变量交下去；`conversations.is_from`（支持 `client` 通配）确认是不是本软件自己调用，未填 `method` 时由 `addresses._place_here` 经 `windows._processes`（Mac 用 `macos.Windows`）沿父进程链取完整路径，交 `hosts.launcher` 区分 VS Code 与各家桌面版（认不出又不唯一时请用户说，绝不瞎猜）。','获取对话编号分三条路：云端普通对话传 `chat_url` 与 `chat_name`，经 `addresses._from_url` 和 `conversations.from_url` 严格匹配完整网址并提取编号（存盘时清空 `chat_name` 免误走会话消息）；桌面共享 MCP 转发没带编号时由 `conversations.relayed` / `running` 按 `chat_name` 查唯一运行中的本机对话（查不到或重名由 `addresses._explain_relayed` 指引）；其余由 `conversations.current` 按 `made_in` 与 `exists` 校验。','位置写了 `host`：Windows 上按 `hosts/` 里的类名、标题和 `hosts.runs` 路径规则列出窗口，再用 `hosts.shows`（桌面软件不筛项目名）过滤；支持同宿主 `tab`+`window` 时单窗默认 `tab`、多窗请用户指认；需核对标题的位置用 `hosts.heading` 拦截首页并比对 `chat_name`。','存进 .collab/addresses.json（含 `conversation` 与云端对话的 `chat_url`）；最后由 `router.channel_of` 找到对应通道的 `registered` 拼回话，保留了 `chat_name` 再补上 `native.registered`。']},
- notify:{d:'把一条通知送给对方，只有它会动别的软件',e:['s-delivery','s-system','apps-data','hosts-data','hosts-apps','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','delivery-waiting','router-chatbox','router-cli','router-native','chatbox-addresses','chatbox-conversations','chatbox-hosts','chatbox-system','waiting-router','waiting-jobs','waiting-posts','waiting-addresses','waiting-rounds','waiting-system','chatbox-idle','waiting-idle','windows-idle','macos-idle','idle-system','cli-jobs','jobs-rounds','addresses-hosts','conversations-apps','cli-addresses','cli-rounds','native-addresses','native-rounds','addresses-system','windows-hosts','system-windows','windows-system','macos-hosts','system-macos','s-progress','progress-posts','progress-records','project-docs','project-collab'],
-  m:['apps.*','data.agents/','data.hosts/','hosts.*','delivery.*','router.*','waiting.*','jobs.*','native.available','native.send','conversations.exists','conversations.link','posts.read_posts','posts._posts_in','posts.asks','posts.has_read','addresses.load_addresses','addresses.locate','addresses.seek','addresses.save_session','rounds.user_spoke','rounds.check_limit','rounds.restart','rounds.record','rounds.mark','rounds.is_stopped','chatbox.send','chatbox.put_away','chatbox._bring_out','chatbox._deliver','chatbox._paste','chatbox._open_conversation','chatbox._run_command','chatbox._check_and_send','chatbox._read_back','chatbox._press','chatbox._BorrowedClipboard','cli.find','cli.search','cli.send','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','idle.*','windows.*','macos.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`delivery.notify` 确认帖子存在、正文写完了、`posts.asks` 查到「下一步」点名了对方、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','`router.pick` 只挑一次通道：若 `native.available` 成立（双方同软件、对方留有 `chat_name` 且发送方不是 `chat_url` 云端对话）走 `native.send`，否则由 `router.channel_of` 走对方登记的那条，送不了就停下，不偷偷换通道。','走 `cli.send`（后台通道）：先 `cli.find` 确认命令在，再记次数、由 `jobs.Queue` 写任务文件并 `jobs.launch` 启动后台进程，马上返回。后面的事见下图。','走 `chatbox.send`（聊天框通道）：若同一方已有排队通知（`waiting.ahead` 顺带拦截同帖重复通知），直接进 `waiting.add` 不插队；否则前 40 秒当场尝试：先查 `Address.missing`、`addresses.locate`（经 `addresses.seek`）与权限，`_deliver` 按 `idle.IdleWatcher` 的规则等用户停手 5 秒（动没动、能不能切窗口由触发层报告：Windows 是 `windows.InputWatcher`，Mac 是 `macos.Activity`；全屏／UAC 期间不算停手、过后重等满 5 秒，锁过屏即中止且解锁不补送；放行后只看新的操作和锁屏），再备份剪贴板（归还图片用普通位图确保跨进程可读）、按需从托盘叫出窗口、切对话（配了 `leave` 时先离开再切回）、探空输入框（空框按 `←` 防采纳灰色建议）再粘贴并最多核对 5 次（粘贴后遇打断或锁屏仅停在未回车、绝不重试），最后归还剪贴板并记次数。','若前 40 秒一直忙抛 `system.Busy`，转 `waiting.add`（后台 `cli` 会话不排队直接报错；写入锁内复查防重，用户开口立即 `rounds.restart` 清零）并由 `waiting._start` 在当前 `aichat` 进程内开守护线程最长等 30 分钟（发通知的软件退出即随进程结束）：`_Turn` 无锁无钩子看空闲与光标，用 `idle.Stillness` 算停手时间，停手 5 秒后 `_work` / `_send` 重查叫停、锁屏（立刻取消）、`posts.has_read`（跳过入队后已看过的）、`rounds.check_limit` 与最新地址再投递；遇 `InUse` 等新操作 + 1 分钟（远程 5 分钟兜底，最多 5 次），遇 `Unkeepable` 等剪贴板版本号变化，贴过绝不重试。','发送或入队完毕后刷新进度表。']},
- stop:{d:'叫停后台任务、排队通知和自动往来',e:['s-rounds','s-cli','s-waiting','cli-jobs','waiting-jobs','cli-rounds','jobs-rounds','project-collab'],
-  m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','waiting.active','waiting._work','jobs.Queue','jobs.alive','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
-  s:['`cli.active` 与 `waiting.active` 经 `jobs.Queue` 查看正在跑或排队中的角色，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台 `cli` 与 `waiting` 进程每 0.5 秒用 `is_stopped` 看一次，发现叫停立刻取消排队或用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},
- doctor:{d:'只读自检环境、软件、窗口与登记，输出可直接贴出去',e:['s-doctor','s-system','doctor-hosts','doctor-addresses','doctor-conversations','doctor-chatbox','doctor-cli','doctor-waiting','doctor-rounds','doctor-system','apps-data','hosts-data','hosts-apps','cli-jobs','waiting-jobs','windows-hosts','system-windows','windows-system','macos-hosts','system-macos','project-docs','project-collab'],
-  m:['doctor.*','apps.*','data.*','hosts.*','conversations.Caller','conversations.current','conversations.given','conversations.relayed','conversations.rule','conversations.folder','conversations.exists','addresses.load_addresses','addresses.seek','chatbox.put_away','cli.search','cli.unreviewed','native.available','router.Channel','rounds.check_limit','rounds.waiting_for_user','jobs.Queue','jobs.alive','system.current','system.Desktop','system.Seen','system.Window','windows.Win32Desktop','windows._processes','windows._version','windows._reachable','windows._locked','windows._is_elevated','macos.MacDesktop','macos.Windows','macos.Activity','project.read_roles','project.project_language','project.read_text','i18n.*'],
-  s:['MCP 工具 `doctor`（标为纯只读）与终端 `python -P -m aichat_mcp doctor [项目目录]` 共用 `doctor.report`；终端入口在 `__main__.py` 直接分支，不装 `mcp` 也能独立运行。','分段自检且每项异常隔离（只写错误类型和 JSON 行号，绝不透传可能含路径或标题的错误原文）：`_tool` 检查版本、源码/安装来源以及 `.py`/`.json` 是否新于进程启动时间；`_system` 检查系统、语言、锁屏与桌面可达性。','`_host` 在已接入桌面实现的系统（Windows／Mac）经 `Desktop.inspect` 查窗口计数、版本号、权限与失配原因（托盘/类名/标题），未接入桌面实现时在 Mac 上可退回读 `.app/Contents/Info.plist`；`_app` 经 `cli.search`、`conversations.folder`、`hosts.extensions` 与协议处理器检查各家 CLI、插件、对话目录与链接。','仅 MCP 调用时跑 `_caller`：命中已知规则只写规则名，未认出才单行截断写出原文并附隐私提醒（`meta` 只列键名）；启动链只写匹配宿主名或进程文件名；核对是否命中 `relayed` / `made_in` / 后台会话。','传了项目目录时跑 `_roles`：用只读的 `addresses.seek` 和 `chatbox.put_away` 检查各角色（匿名写成「角色 1」），并检查上限、叫停、超 10 秒残留 `write.lock` 和近 24 小时中断任务；全程不调用 `state_folder` 和 `write_lock`，严格零写入。']},
-};
-const pills={init:[34,126],check:[178,116],doctor:[380,124],new:[580,116],notify:[812,116],register:[958,136],stop:[1116,116]};
-const txt=(x,y,s,c='',a='')=>`<text x="${x}" y="${y}" class="${c}"${a?` text-anchor="${a}"`:''}>${esc(s)}</text>`;
-const box=(k,b)=>{const cw=b.w/(b.cols||1),n=rowsOf(k);
- return `<g class="box${b.d?' data':''}" data-k="${k}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="5"/><rect class="top" x="${b.x+1.5}" y="${b.y+1.5}" width="${b.w-3}" height="48" rx="4"/>${txt(b.x+12,b.y+22,b.n,b.d?'':'h')}${txt(b.x+12,b.y+40,b.t,'g')}`+
- b.m.map(([f,g],i)=>{const x=b.x+12+Math.floor(i/n)*cw,y=b.y+HEAD+(i%n)*ROW+8;return `<g class="me" data-m="${k}.${f}">${txt(x,y,f,'m')}${txt(x,y+15,g,'g')}</g>`}).join('')+'</g>'};
-const wide=(k,x,y,w,h,t,lines)=>`<g class="box${k==='caller'||k==='server'?'':' data'}" data-k="${k}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>${txt(x+12,y+23,t,'h')}${lines}</g>`;
-const edge=k=>{const [p,l,x,y,a]=E[k];return `<g class="e" data-e="${k}"><path d="M${p.map(q=>q.join(' ')).join('L')}" marker-end="url(#ar)"/></g>`};
-const label=k=>{const [p,l,x,y,a]=E[k];return l?`<g class="e" data-e="${k}">${txt(x,y,l,'lb',a||'middle')}</g>`:''};
-const inner=(x,y,list,gap)=>list.map(([f,g],i)=>txt(x+i*gap,y,f,'m')+txt(x+i*gap,y+16,g,'g')).join('');
-$('map').setAttribute('viewBox',`-4 -4 1322 ${R5+124}`);
-$('map').innerHTML=`<defs>${[['ar','line',8],['ah','hot',11]].map(([i,c,z])=>`<marker id="${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${z}" markerHeight="${z}" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--${c})"/></marker>`).join('')}</defs>`+
- `<g class="box" data-k="caller"><rect x="0" y="0" width="740" height="52" rx="5"/>${txt(12,22,'Agent 的软件')}${txt(12,40,'Claude、Codex、Antigravity 启动它，走标准输入输出，不开网络端口','g')}</g>`+
- `<g class="box" data-k="term"><rect x="804" y="0" width="472" height="52" rx="5"/>${txt(816,22,'用户的终端')}${txt(816,40,'python -P -m aichat_mcp doctor、stop 或 progress','g')}</g>`+
- [[370,'调用工具','caller'],[1040,'直接执行','term']].map(([x,l,k])=>`<g class="e" data-k="${k}"><path d="M${x} 52L${x} ${SY}" marker-end="url(#ar)"/>${txt(x,77,l,'lb','middle')}</g>`).join('')+
- Object.keys(E).map(edge).join('')+
- wide('server',0,SY,1276,SH,'server.py',txt(118,SY+23,'只管参数、回话和报错，不做业务','g')+inner(12,SY+52,[['main','入口：起服务或终端命令'],['create_server','注册七个工具和安全标注'],['_list_places','按设置列出能登记的位置'],['_caller','取出 MCP 调用方信息'],['_explain_errors','把报错讲给 Agent 听'],['_repo','检查项目路径']],208))+
- Object.entries(pills).map(([k,[x,w]])=>`<g class="pill" data-p="${k}"><rect x="${x}" y="${SY+92}" width="${w}" height="38" rx="4"/>${txt(x+w/2,SY+116,k,'m','middle')}</g>`).join('')+
- Object.entries(M).map(([k,b])=>box(k,b)).join('')+
- `<g class="box data" data-k="docs"><rect x="0" y="${R5}" width="372" height="112" rx="5"/>${txt(12,R5+23,'项目的 docs/，进 Git')}${txt(12,R5+48,'collab/roles.json、collab/threads/ 往来帖','g')}${txt(12,R5+68,'各方的计划和执行记录','g')}${txt(12,R5+88,'progress.md 进度表','g')}</g>`+
- `<g class="box data" data-k="collab"><rect x="404" y="${R5}" width="872" height="112" rx="5"/>${txt(416,R5+23,'项目的 .collab/，只在本机，不进 Git')}${[['addresses.json','回信地址'],['rounds.json','编号、次数、叫停时间'],['seen-id.json','看过哪些帖子'],['write.lock','写文件的锁'],['cli/、waiting/','后台任务与排队通知']].map(([f,g],i)=>txt(416+i*170,R5+58,f,'m')+txt(416+i*170,R5+76,g,'g')).join('')}</g>`+
- Object.keys(E).map(label).join('');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
-const pick=t=>{
- const svg=$('map'),sel=T[t];svg.classList.toggle('sel',!!sel);
- document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
- const hit=new Set(['server','caller']);if(t==='stop'||t==='doctor')hit.add('term');
- if(sel){sel.e.forEach(e=>{const [,to]=e.split('-');if(to)hit.add(to)});sel.m.forEach(m=>hit.add(m.split('.')[0]))}
- const has=m=>sel&&(sel.m.includes(m)||sel.m.includes(m.split('.')[0]+'.*'));
- svg.querySelectorAll('[data-k]').forEach(g=>g.classList.toggle('on',!!sel&&hit.has(g.dataset.k)));
- svg.querySelectorAll('[data-m]').forEach(g=>g.classList.toggle('on',!!has(g.dataset.m)));
- svg.querySelectorAll('[data-e]').forEach(g=>g.classList.toggle('on',!!sel&&sel.e.includes(g.dataset.e)));
- svg.querySelectorAll('[data-p]').forEach(g=>g.classList.toggle('on',g.dataset.p===t));
- $('steps').innerHTML=sel?`<h2>${t}：${esc(sel.d)}</h2><ol>${sel.s.map(s=>`<li>${md(s)}</li>`).join('')}</ol>`:`<h2>七个工具各做什么</h2><ul>${Object.entries(T).map(([k,v])=>`<li><code>${k}</code>：${esc(v.d)}</li>`).join('')}</ul>`;
+
+// 可扩展六层模板：新增层／行只需改此处，总线槽自动随行生成
+const LAYERS=[
+  {id:'tools',num:'01',name:'工具层',desc:'对外 MCP 入口与只读环境自检',rows:[{id:'tools-0',cols:'c2',keys:['server','doctor']}]},
+  {id:'docs',num:'02',name:'文档层',desc:'协作骨架初始化、帖子／记录读写与总览进度表',rows:[{id:'docs-0',cols:'c4',keys:['scaffold','records','posts','progress']}]},
+  {id:'route',num:'03',name:'路由层',desc:'通知校验、通道挑路、地址簿、对话识别与防循环护栏',rows:[{id:'route-0',cols:'c5',keys:['delivery','router','addresses','conversations','rounds']}]},
+  {id:'comm',num:'04',name:'通信层',desc:'上排：桌面粘贴、忙时排队与共用空闲规则（前端）；下排：后台命令行、任务队列与原生会话消息（后端）',rows:[
+    {id:'comm-0',cols:'c3',keys:['chatbox','waiting','idle']},
+    {id:'comm-1',cols:'c3',keys:['cli','jobs','native']},
+  ]},
+  {id:'sys',num:'05',name:'系统层',desc:'平台无关桌面协议及 Windows／macOS 触发与系统实现',rows:[{id:'sys-0',cols:'c3',keys:['system','windows','macos']}]},
+  {id:'cfg',num:'06',name:'配置与底层',desc:'数据化软件／宿主配置、多语言包、文件锁与随包模板',rows:[{id:'cfg-0',cols:'c5',keys:['apps','hosts','i18n','project','data']}]},
+];
+
+const OWNERS={be:['后端','o-be'],fe:['前端','o-fe'],mac:['前端-Mac','o-mac'],both:['后端／前端','o-both'],data:['随包数据','o-both']};
+
+// 兼容 test_architecture.py 的单行模块声明
+const wide=(k,t,m)=>({k,t,m}), inner=a=>a;
+const SERVER_SPEC=
+ wide('server','只管参数、回话和报错，不做业务',inner([['main','入口：起服务或终端命令'],['create_server','注册七个工具和安全标注'],['_list_places','按设置列出能登记的位置'],['_caller','取出 MCP 调用方信息'],['_explain_errors','把报错讲给 Agent 听'],['_repo','检查项目路径']]));
+
+const M={
+ doctor:{c:1,l:'tools',o:'fe',t:'doctor：只读自检，不泄隐私',m:[['main','终端入口，免装 mcp 也能跑'],['report','逐段自检，出错隔离只写类型'],['_tool','版本、安装方式与代码/JSON 新旧'],['_system','系统、语言、锁屏与可达性'],['_host','窗口、版本、权限与 Mac 包'],['_app','命令行、插件、对话目录与链接'],['_caller','客户端、启动链与对话识别'],['_roles','登记与卡住项，严格零写入']]},
+ scaffold:{c:0,l:'docs',o:'be',t:'init：搭协作文档骨架',m:[['init_project','选语言、按角色列表搭骨架'],['default_roles','读 workflow.json 默认角色'],['_new_role','校验并生成一方的角色'],['_templates','四层模板叠在一起'],['_build','生成全部文件内容'],['_fill','填占位与按角色重复行'],['missing_rows','新角色还要手工补哪几行'],['in_current_language','取当前语言的词句']]},
+ records:{c:1,l:'docs',o:'be',t:'new：开帖、记录、计划',m:[['new_post','在当天末尾开一帖'],['new_log','追加一节执行记录'],['new_plan_item','主表加一行、留详情'],['post_types','列出 8 种类型，给 new 说明用'],['_type','统一帖子类型，别的拒绝'],['_day_file','找当天文件，满了续卷'],['_with_rows','登记到索引表'],['split_row','拆表格的一行']]},
+ posts:{c:2,l:'docs',o:'be',t:'check：读往来帖与草稿',m:[['check','别人发的、没看过的'],['has_read','对方用 check 看过这篇没有'],['drafts','自己没写完的'],['_writer','署名是哪个角色'],['asks','「下一步」有没有点名谁'],['read_posts','按时间读出全部帖子'],['_posts_in','解析一个 Markdown'],['placeholder','「待写」占位']]},
+ progress:{c:3,l:'docs',o:'fe',t:'生成总览进度表',m:[['refresh','刷新，失败只回原因'],['_page','拼出整页（含暂停一栏）'],['_read_plan','读一份计划的主表'],['_topics','还开着的主题']]},
+ delivery:{c:0,l:'route',o:'be',t:'notify：校验并分发通知',m:[['notify','查帖子、下一步、编号、次数']]},
+ router:{c:1,l:'route',o:'be',t:'按位置和双方关系挑通道',m:[['pick','直接发或走登记通道'],['channel_of','按登记的位置查通道'],['Channel','一条通道的约定'],['Send','通道送法接口']]},
+ addresses:{c:2,l:'route',o:'be',t:'register：回信地址簿',m:[['register','登记位置、窗口、标题和对话号'],['_place_here','按启动链挑本软件的位置'],['_from_url','核对 chat_url 并要求带标题'],['_explain_relayed','按名查不到唯一会话时说原因'],['load_addresses','读全部地址'],['locate','找回窗口并刷新缓存'],['seek','只找窗口不改登记，给自检用'],['save_session','记下专用会话编号']]},
+ conversations:{c:3,l:'route',o:'be',t:'按对话编号自动重连',m:[['Caller','这次是谁在调用工具'],['current','认出正在调用的对话编号'],['given','软件交过来的原始编号'],['relayed','软件转手没带编号时按名查'],['running','按 chat_name 查正在忙的会话'],['from_url','严格核对网址并提取编号'],['is_from','是不是本软件窗口发起'],['rule','客户端名命中哪条规则'],['folder','设置里写死的对话目录'],['exists','对话还在不在本机'],['link','拼出打开对话的链接']]},
+ rounds:{c:4,l:'route',o:'be',t:'防循环计数与随时叫停',m:[['user_spoke','核对编号，该停就拦'],['check_limit','查自动通知有没有满上限'],['restart','用户开口时立刻清零计数'],['record','记下编号和次数'],['mark','通知首尾的编号'],['stop','写下叫停时间'],['waiting_for_user','叫停后是否还在等用户开口'],['is_stopped','这条通知叫停了吗']]},
+ chatbox:{c:0,l:'comm',o:'fe',t:'chatbox 通道：粘贴进聊天框',m:[['send','查对话和窗口后粘贴、记次数'],['registered','建联后的窗口与重连提示'],['put_away','桌面窗口是不是收进托盘'],['_bring_out','用户停手后再用链接叫出'],['_deliver','等用户停手再开始，忙抛 Busy'],['_paste','切窗口、探空输入框再粘贴'],['_open_conversation','按需先 leave 再开链接切回并聚焦'],['_run_command','借命令面板找输入框'],['_check_and_send','最多核对 5 次，一致才回车'],['_read_back','读回核对，空框按左防采纳建议'],['_press','确认窗口没变再按键'],['_BorrowedClipboard','内存备份、识别远程写回并归还']]},
+ waiting:{c:1,l:'comm',o:'fe',t:'忙时转后台排队（最长 30 分）',m:[['ahead','查同一方有无排队、防重复'],['add','加锁防重、入队启本进程线程'],['status','给 check 汇报排队与最终结果'],['active','哪些角色还有排队通知'],['_Turn','管空闲/有字/不可还剪贴板退避'],['_work','后台线程轮询：查叫停/锁屏/已读'],['_send','重查地址和上限后再投递'],['_start','在本进程开守护线程，随软件退出']]},
+ idle:{c:2,l:'comm',o:'fe',t:'规则层：停手才送、动了就让开',m:[['Stillness','从采样算停手了多久'],['IdleWatcher','停手 5 秒放行，锁过屏不再补送']]},
+ cli:{c:0,l:'comm',o:'be',t:'background 通道：后台命令行',m:[['find','找到命令行程序'],['search','找命令行并说明来自哪条规则'],['send','写任务、记次数、马上返回'],['registered','建联后的命令行与审核提示'],['run','后台进程入口，交 jobs 轮流做'],['_work','跑命令行、管超时与心跳'],['_command','拼三家各自的命令'],['_read_log','从输出里读结果'],['_kill','连子进程一起结束'],['status','给 check 看进展'],['active','哪些还在跑']]},
+ jobs:{c:1,l:'comm',o:'be',t:'后台任务公共队列（cli/waiting）',m:[['Queue','存任务、加锁认领、报平安、轮流'],['Job','后台任务记录基类'],['alive','查心跳有没有超时'],['launch','脱离父进程启动后台 worker']]},
+ native:{c:2,l:'comm',o:'be',t:'会话消息通道：同软件直发',m:[['available','同软件有会话名且非云端对话'],['send','写好通知让 Agent 自己发'],['registered','建联后的会话消息提示']]},
+ system:{c:0,l:'sys',o:'fe',t:'桌面操作接口与系统表',m:[['current','按当前系统取桌面实现'],['Desktop','窗口/自检/链接/空闲/锁屏/剪贴板'],['Seen','自检看到的顶层窗口摘要'],['UserInput','用户动没动键鼠'],['Window','窗口句柄和标题'],['ActivitySample','触发层报告：动没动、能不能切'],['Interrupted','用户动了，先让开'],['Busy','一直忙，转后台排队'],['InUse','输入框有字，延后再看'],['Unkeepable','剪贴板还不了，换了再试'],['UnconfirmedPaste','粘贴后核对失败，禁重试']]},
+ windows:{c:1,l:'sys',o:'fe',n:'windows/',t:'Windows：触发、桌面、剪贴板',m:[['InputWatcher','触发层：监听键鼠，只看动没动'],['_reachable','触发层：拦 UAC、全屏与锁屏'],['_locked','触发层：查是否锁屏'],['Win32Desktop','窗口、按键、自检、启动链'],['_processes','枚举父子进程防 PID 复用'],['_version','读程序文件里的版本号'],['_is_elevated','对方是否管理员权限'],['Clipboard','备份、归还剪贴板（普通位图跨进程）'],['_open_clipboard','打开剪贴板'],['_check_owner','原程序卡住 0.5 秒就停'],['_refuse_fragile','先看格式名，拦剪切/表格/密码'],['_fill_clipboard','按顺序写回，失败时释放句柄']]},
+ macos:{c:2,l:'sys',o:'mac',n:'macos/',t:'Mac：触发、桌面、剪贴板',m:[['Activity','触发层：系统计数、计时、锁屏'],['MacDesktop','核对控件后粘贴、回车'],['Windows','按应用包和窗口号找窗口'],['Editor','核对输入框和当前对话'],['Clipboard','只借能原样归还的内容']]},
+ apps:{c:0,l:'cfg',o:'be',t:'各家软件的设置，按键取',m:[['setting','取一项，如 cli.program'],['wording','告诉 Agent 怎么发消息'],['fill','填启动参数里的占位'],['merge','合上用户自己的规则']]},
+ hosts:{c:1,l:'cfg',o:'fe',t:'窗口宿主的识别与标题规则',m:[['setting','取窗口识别和标题规则'],['name','提示里给人看的名字'],['names','列出全部宿主'],['bundles','Mac 软件包名'],['extensions','插件安装目录规则'],['shows','标题里有没有这个项目'],['names_project','标题里带不带项目名'],['runs','按路径规则判断程序归属'],['launcher','从启动链认出宿主软件'],['heading','取当前标签或对话名，首页为空']]},
+ i18n:{c:2,l:'cfg',o:'both',t:'多语言包：提示与关键词',m:[['tr','工具说的一句话'],['word','写进文档的词'],['every','所有语言的所有写法'],['pattern','认词用的正则'],['speaking','这次调用用哪种语言'],['find_language','按名字找语言包']]},
+ project:{c:3,l:'cfg',o:'be',t:'底层：角色、读写文件、加锁',m:[['read_roles','读 roles.json，路径越界就拒绝'],['find_role','按名字或 id 找角色'],['auto_stop','自动通知几次就停'],['project_language','项目用哪种语言'],['in_project_language','装饰器：全程用项目语言'],['dump_roles','生成 roles.json 内容'],['read_text','统一编码和换行'],['write_text','先写临时文件再替换'],['write_lock','同一时间只有一个在写'],['state_folder','建 .collab/，不进 Git']]},
+ data:{c:4,l:'cfg',o:'data',d:1,n:'随包数据',t:'纯 JSON 与模板，扩充免改代码',m:[['agents/','一家软件一个 JSON'],['hosts/','一种窗口宿主一个 JSON'],['languages/','messages、words、共用模板'],['workflows/software/','编程的角色和专有模板']]},
 };
-$('tools').innerHTML=[['all','全部'],...Object.keys(T).map(k=>[k,k])].map(([k,n])=>`<button id="t-${k}" data-t="${k}" aria-pressed="false">${n}</button>`).join('');
-$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(b.dataset.t)});
-$('map').addEventListener('click',e=>{const p=e.target.closest('[data-p]');if(p)pick(p.dataset.p)});
-pick('all');
-// 时序图
-const L=[120,430,740,1050],S=[
- [0,1,'cli.send 经 jobs.Queue 写任务文件，状态「排队」'],[0,2,'jobs.launch 启动后台进程，notify 随即返回'],
- [2,1,'cli.run 等前面的任务都做完，改成「处理中」'],[2,3,'cli._work 启动命令行，通知文字从标准输入送进去'],
- [3,1,'运行输出写进同名 .log；它自己也能用 aichat 工具回帖'],[2,1,'每 0.5 秒：刷新心跳，查有没有叫停'],
- [2,1,'_read_log 读结果，存会话编号，写下成败'],
- [2,1,'cli.run 看后面还有没有排队的，有就接着做'],
- [0,1,'用户叫停：rounds.stop 写下叫停时间',1],[2,3,'发现叫停：cli._kill 结束整棵进程树',1]];
-const top=74,gap=52,H=top+S.length*gap+20;
-$('seq').setAttribute('viewBox',`0 0 1180 ${H}`);
-$('seq').innerHTML=`<defs>${['ink','red'].map(c=>`<marker id="a-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--${c})"/></marker>`).join('')}</defs>`+
- ['发起方的 MCP 服务','.collab/ 里的文件','后台进程 aichat_mcp.cli','claude、codex 或 agy'].map((n,i)=>`<line class="life" x1="${L[i]}" x2="${L[i]}" y1="44" y2="${H}"/><g class="hd"><rect x="${L[i]-108}" y="6" width="216" height="38" rx="4"/>${txt(L[i],30,n,'','middle')}</g>`).join('')+
- S.map(([a,b,t,r],i)=>{const y=top+i*gap+22,d=b>a?1:-1;return `<path class="msg${r?' stop':''}" d="M${L[a]} ${y}L${L[b]-d*2} ${y}" marker-end="url(#a-${r?'red':'ink'})"/>${txt(Math.abs(a-b)>1?(a===0?L[1]-0:L[2]):(L[a]+L[b])/2,y-8,t,'lb'+(r?' red':''),'middle')}`}).join('');
+
+// 可扩展总线子道配置：按当前项目最大并行通道划成 6 条等宽子道（后续扩充只需追加一项，总线宽度自动按数量伸缩）
+const LANE_PITCH=5;
+const BUS_LANES=[
+  {id:'core',name:'主控／文档／路由',color:'var(--ch-core)'},
+  {id:'chatbox',name:'chatbox 窗口',color:'var(--ch-chatbox)'},
+  {id:'waiting',name:'waiting 排队',color:'var(--ch-waiting)'},
+  {id:'cli',name:'cli 后台命令',color:'var(--ch-cli)'},
+  {id:'native',name:'native 会话消息',color:'var(--ch-native)'},
+  {id:'sys',name:'系统／触发底层',color:'var(--ch-sys)'},
+];
+const LANE_INDEX=Object.fromEntries(BUS_LANES.map((x,i)=>[x.id,i]));
+const LANE_BY_ID=Object.fromEntries(BUS_LANES.map(x=>[x.id,x]));
+const laneOffset=id=>(LANE_INDEX[id]-(BUS_LANES.length-1)/2)*LANE_PITCH;
+
+// 声明式依赖边：[起点, 终点, 说明, 侧边主干('L'/'R'), 所属总线子道, 可选(1=回查上层虚线)]
+// 不同通道并行时各自占用等宽子道，卡片边缘引脚与箭头位置绑定对应子道，自然错落、紧贴并行绝不重叠
+const EDGES=[
+  ['caller','server','stdio 调用','L','core'],
+  ['term','server','stop / progress','R','core'],
+  ['term','doctor','终端自检','R','core'],
+  ['server','scaffold','init','L','core'],
+  ['server','records','new','L','core'],
+  ['server','posts','check','L','core'],
+  ['server','progress','刷新进度','L','core'],
+  ['server','doctor','doctor','R','core'],
+  ['server','delivery','notify','L','core'],
+  ['server','addresses','register','R','core'],
+  ['server','conversations','取调用方','R','core'],
+  ['server','router','查通道','R','core'],
+  ['server','native','直发提示','R','native'],
+  ['server','rounds','stop','R','core'],
+  ['server','cli','查后台进展','R','cli'],
+  ['server','waiting','查排队进展','L','waiting'],
+  ['server','system','取桌面','R','sys'],
+  ['records','posts','查上一帖','L','core'],
+  ['progress','records','拆表格','L','core'],
+  ['progress','posts','最后一帖','L','core'],
+  ['scaffold','data','读模板','L','core'],
+  ['delivery','posts','找帖/下一步','L','core',1],
+  ['delivery','addresses','取地址','L','core'],
+  ['delivery','rounds','核对编号','R','core'],
+  ['delivery','router','挑通道','L','core'],
+  ['delivery','waiting','忙则排队','L','waiting'],
+  ['router','chatbox','chatbox','L','chatbox'],
+  ['router','cli','background','R','cli'],
+  ['router','native','会话消息','R','native'],
+  ['addresses','conversations','取对话号','R','core'],
+  ['addresses','hosts','认项目标题','L','core'],
+  ['addresses','system','列出窗口','R','sys'],
+  ['conversations','rounds','后台标记','R','core'],
+  ['conversations','apps','查设置','L','core'],
+  ['chatbox','addresses','找窗口','L','chatbox',1],
+  ['chatbox','conversations','查存在/链接','R','chatbox',1],
+  ['chatbox','hosts','宿主名','L','chatbox'],
+  ['chatbox','idle','停手常数','L','chatbox'],
+  ['chatbox','system','切窗/按键','L','chatbox'],
+  ['waiting','router','重送通道','L','waiting',1],
+  ['waiting','addresses','最新地址','R','waiting',1],
+  ['waiting','posts','看过没','L','waiting',1],
+  ['waiting','rounds','上限/叫停','R','waiting',1],
+  ['waiting','jobs','排队/心跳','R','waiting'],
+  ['waiting','idle','算停手','L','waiting'],
+  ['waiting','system','空闲/锁屏','L','waiting'],
+  ['cli','addresses','会话编号','R','cli',1],
+  ['cli','rounds','叫停了吗','R','cli',1],
+  ['cli','jobs','排队/心跳','R','cli'],
+  ['jobs','rounds','核对叫停','R','cli',1],
+  ['native','addresses','读地址','R','native',1],
+  ['native','rounds','记账','R','native',1],
+  ['idle','system','采样协议','R','sys'],
+  ['system','windows','Windows','R','sys'],
+  ['system','macos','macOS','R','sys'],
+  ['windows','idle','共用规则','R','sys',1],
+  ['macos','idle','共用规则','R','sys',1],
+  ['windows','hosts','窗口规则','L','sys'],
+  ['macos','hosts','应用包规则','R','sys'],
+  ['hosts','apps','读配置','L','core'],
+  ['hosts','data','hosts/*.json','R','core'],
+  ['apps','data','agents/*.json','R','core'],
+  ['doctor','hosts','宿主配置','L','core'],
+  ['doctor','addresses','只读定位','R','core'],
+  ['doctor','conversations','核对来源','R','core'],
+  ['doctor','chatbox','托盘判断','L','chatbox'],
+  ['doctor','cli','查命令行','R','cli'],
+  ['doctor','waiting','查排队','L','waiting'],
+  ['doctor','rounds','上限/叫停','R','core'],
+  ['doctor','system','环境探测','R','sys'],
+  ['project','docs','读写文档','L','core'],
+  ['project','collab','本机状态','R','core'],
+];
+const EDGE_MAP=Object.fromEntries(EDGES.map(e=>[`${e[0]}-${e[1]}`,e]));
+
+const T={
+  init:{d:'给项目搭好协作文档，已有的文件不动',
+    e:['caller-server','server-scaffold','scaffold-data','server-progress','progress-posts','progress-records','project-docs','project-collab'],
+    m:['scaffold.init_project','scaffold.default_roles','scaffold._new_role','scaffold._templates','scaffold._build','scaffold._fill','scaffold.missing_rows','scaffold.in_current_language','data.languages/','data.workflows/software/','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','posts.read_posts','posts._posts_in','project.*','i18n.*'],
+    s:['`server._repo` 确认项目路径是存在的完整路径；传入的 `roles` 先由 `server.NewRole` 严格校验键名。','`scaffold.init_project` 定下语言。新项目按 `roles` 列表用 `_new_role` 逐个校验并生成角色（不传则用 `default_roles` 的默认三方）；已有 roles.json 时再传 `roles` 会报错，不传则以它为准给新加的角色补文件。','`_templates` 把模板叠起来，后面的盖过前面的：共用英文、共用本语言、工作流英文、工作流本语言。','`_build` 和 `_fill` 填好占位并按角色重复行，得到每个文件的内容。','`project.write_lock` 加锁，只写还不存在的文件。','`progress.refresh` 生成 docs/progress.md；回话先列出实际有哪几方，`missing_rows` 说明 CLAUDE.md 和文档地图还要手工补哪几行。']},
+  new:{d:'开一条帖子、执行记录或计划事项，正文留给 Agent 填',
+    e:['caller-server','server-records','records-posts','server-progress','progress-posts','progress-records','project-docs','project-collab'],
+    m:['records.*','posts.read_posts','posts._posts_in','posts.placeholder','progress.refresh','progress._page','progress._read_plan','progress._topics','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+    s:['`server.new` 按类型分给 `new_post`、`new_log` 或 `new_plan_item`。','`new_post` 先用 `_type` 把帖子类型统一成 8 种之一，别的写法直接拒绝；加锁后用 `posts.read_posts` 找到要回复的那一帖，沿用它的主题号。','`_day_file` 找到当天的文件，超过 3000 行就换下一卷。','写好时间、锚点、链接和「待写」占位；`_with_rows` 算好索引要加的行。','全部算完才用 `write_text` 落盘，前面出错就一个字都不写。','返回占位在哪，由 Agent 自己填正文；最后刷新进度表。']},
+  check:{d:'列出没看过的帖子、没写完的草稿和后台任务／排队通知的进展',
+    e:['caller-server','server-posts','server-cli','server-waiting','cli-jobs','waiting-jobs','project-docs','project-collab'],
+    m:['posts.check','posts.drafts','posts._writer','posts.read_posts','posts._posts_in','posts.placeholder','cli.status','waiting.status','jobs.Queue','jobs.alive','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+    s:['`posts.read_posts` 读出全部往来帖，`_posts_in` 从 Markdown 里认出标题、作者、主题和下一步。','`posts.check` 对照 .collab/ 里的 seen 文件，挑出别人发的、没看过的，再记成已看；署名是谁由 `_writer` 认。','`posts.drafts` 找出自己开了头、还没填正文的帖子。','`cli.status` 汇总每个角色最近一条后台命令行任务；`waiting.status` 列出正在排队的通知，并把发通知方已结束的排队结果汇报一次（受 `mark_read` 控制）。']},
+  register:{d:'登记一方的回信地址',
+    e:['caller-server','server-addresses','server-conversations','server-router','server-native','server-system','addresses-conversations','addresses-hosts','addresses-system','conversations-rounds','conversations-apps','hosts-apps','hosts-data','apps-data','system-windows','system-macos','windows-hosts','macos-hosts','router-chatbox','router-cli','project-docs','project-collab'],
+    m:['apps.*','data.agents/','data.hosts/','hosts.*','conversations.Caller','conversations.current','conversations.relayed','conversations.running','conversations.from_url','conversations.is_from','conversations.exists','conversations.link','addresses.register','addresses._place_here','addresses._from_url','addresses._explain_relayed','addresses.load_addresses','router.channel_of','chatbox.registered','cli.registered','native.registered','system.current','system.Desktop','system.Window','windows.Win32Desktop','windows._processes','macos.MacDesktop','macos.Windows','project.read_roles','project.find_role','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+    s:['`system.current` 查系统表：Windows 上导入 `Win32Desktop`，Mac 上导入 `MacDesktop`，别的系统返回空，只能登记不依赖窗口的位置。','`server._caller` 把 MCP 客户端名字、`meta` 和环境变量交下去；`conversations.is_from`（支持 `client` 通配）确认是不是本软件自己调用，未填 `method` 时由 `addresses._place_here` 经 `windows._processes`（Mac 用 `macos.Windows`）沿父进程链取完整路径，交 `hosts.launcher` 区分 VS Code 与各家桌面版（认不出又不唯一时请用户说，绝不瞎猜）。','获取对话编号分三条路：云端普通对话传 `chat_url` 与 `chat_name`，经 `addresses._from_url` 和 `conversations.from_url` 严格匹配完整网址并提取编号（存盘时清空 `chat_name` 免误走会话消息）；桌面共享 MCP 转发没带编号时由 `conversations.relayed` / `running` 按 `chat_name` 查唯一运行中的本机对话（查不到或重名由 `addresses._explain_relayed` 指引）；其余由 `conversations.current` 按 `made_in` 与 `exists` 校验。','位置写了 `host`：Windows 上按 `hosts/` 里的类名、标题和 `hosts.runs` 路径规则列出窗口，再用 `hosts.shows`（桌面软件不筛项目名）过滤；支持同宿主 `tab`+`window` 时单窗默认 `tab`、多窗请用户指认；需核对标题的位置用 `hosts.heading` 拦截首页并比对 `chat_name`。','存进 .collab/addresses.json（含 `conversation` 与云端对话的 `chat_url`）；最后由 `router.channel_of` 找到对应通道的 `registered` 拼回话，保留了 `chat_name` 再补上 `native.registered`。']},
+  notify:{d:'把一条通知送给对方，只有它会动别的软件',
+    e:['caller-server','server-delivery','server-progress','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','delivery-waiting','router-chatbox','router-cli','router-native','chatbox-addresses','chatbox-conversations','chatbox-hosts','chatbox-idle','chatbox-system','waiting-router','waiting-jobs','waiting-posts','waiting-addresses','waiting-rounds','waiting-idle','waiting-system','idle-system','system-windows','system-macos','windows-idle','macos-idle','windows-hosts','macos-hosts','cli-jobs','cli-addresses','cli-rounds','jobs-rounds','native-addresses','native-rounds','progress-posts','progress-records','project-docs','project-collab'],
+    subs:{
+      chatbox:['caller-server','server-delivery','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','delivery-waiting','router-chatbox','chatbox-addresses','chatbox-conversations','chatbox-hosts','chatbox-idle','chatbox-system','waiting-router','waiting-jobs','waiting-idle','waiting-system','idle-system','system-windows','system-macos','windows-idle','macos-idle','project-collab'],
+      cli:['caller-server','server-delivery','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','router-cli','cli-jobs','cli-addresses','cli-rounds','jobs-rounds','project-collab'],
+      native:['caller-server','server-delivery','delivery-posts','delivery-addresses','delivery-rounds','delivery-router','router-native','native-addresses','native-rounds','project-collab'],
+    },
+    m:['apps.*','data.agents/','data.hosts/','hosts.*','delivery.*','router.*','waiting.*','jobs.*','native.available','native.send','conversations.exists','conversations.link','posts.read_posts','posts._posts_in','posts.asks','posts.has_read','addresses.load_addresses','addresses.locate','addresses.seek','addresses.save_session','rounds.user_spoke','rounds.check_limit','rounds.restart','rounds.record','rounds.mark','rounds.is_stopped','chatbox.send','chatbox.put_away','chatbox._bring_out','chatbox._deliver','chatbox._paste','chatbox._open_conversation','chatbox._run_command','chatbox._check_and_send','chatbox._read_back','chatbox._press','chatbox._BorrowedClipboard','cli.find','cli.search','cli.send','cli.run','cli._work','cli._command','cli._read_log','cli._kill','system.*','idle.*','windows.*','macos.*','progress.refresh','progress._page','progress._read_plan','progress._topics','records.split_row','project.read_roles','project.find_role','project.auto_stop','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+    s:['`delivery.notify` 确认帖子存在、正文写完了、`posts.asks` 查到「下一步」点名了对方、对方登记过地址。','`rounds.user_spoke` 看这次是谁开的头：Agent 照抄收到的通知编号，工具核对是不是真给它送过；是用户开口就重新数。叫停之前的通知作废，自动通知满 30 次（可改）也拦下。','`router.pick` 只挑一次通道：若 `native.available` 成立（双方同软件、对方留有 `chat_name` 且发送方不是 `chat_url` 云端对话）走 `native.send`，否则由 `router.channel_of` 走对方登记的那条，送不了就停下，不偷偷换通道。','走 `cli.send`（后台通道）：先 `cli.find` 确认命令在，再记次数、由 `jobs.Queue` 写任务文件并 `jobs.launch` 启动后台进程，马上返回。后面的事见下方时序图。','走 `chatbox.send`（聊天框通道）：若同一方已有排队通知（`waiting.ahead` 顺带拦截同帖重复通知），直接进 `waiting.add` 不插队；否则前 40 秒当场尝试：先查 `Address.missing`、`addresses.locate`（经 `addresses.seek`）与权限，`_deliver` 按 `idle.IdleWatcher` 的规则等用户停手 5 秒（动没动、能不能切窗口由触发层报告：Windows 是 `windows.InputWatcher`，Mac 是 `macos.Activity`；全屏／UAC 期间不算停手、过后重等满 5 秒，锁过屏即中止且解锁不补送；放行后只看新的操作和锁屏），再备份剪贴板（归还图片用普通位图确保跨进程可读）、按需从托盘叫出窗口、切对话（配了 `leave` 时先离开再切回）、探空输入框（空框按 `←` 防采纳灰色建议）再粘贴并最多核对 5 次（粘贴后遇打断或锁屏仅停在未回车、绝不重试），最后归还剪贴板并记次数。','若前 40 秒一直忙抛 `system.Busy`，转 `waiting.add`（后台 `cli` 会话不排队直接报错；写入锁内复查防重，用户开口立即 `rounds.restart` 清零）并由 `waiting._start` 在当前 `aichat` 进程内开守护线程最长等 30 分钟（发通知的软件退出即随进程结束）：`_Turn` 无锁无钩子看空闲与光标，用 `idle.Stillness` 算停手时间，停手 5 秒后 `_work` / `_send` 重查叫停、锁屏（立刻取消）、`posts.has_read`（跳过入队后已看过的）、`rounds.check_limit` 与最新地址再投递；遇 `InUse` 等新操作 + 1 分钟（远程 5 分钟兜底，最多 5 次），遇 `Unkeepable` 等剪贴板版本号变化，贴过绝不重试。','发送或入队完毕后刷新进度表。']},
+  stop:{d:'叫停后台任务、排队通知和自动往来',
+    e:['caller-server','term-server','server-rounds','server-cli','server-waiting','cli-jobs','waiting-jobs','cli-rounds','jobs-rounds','project-collab'],
+    m:['rounds.stop','rounds.is_stopped','cli.active','cli.run','cli._work','cli._kill','waiting.active','waiting._work','jobs.Queue','jobs.alive','project.project_language','project.in_project_language','project.read_text','project.write_text','project.write_lock','project.state_folder','i18n.*'],
+    s:['`cli.active` 与 `waiting.active` 经 `jobs.Queue` 查看正在跑或排队中的角色，好告诉用户。','`rounds.stop` 把叫停时间写进 .collab/rounds.json。','后台 `cli` 与 `waiting` 进程每 0.5 秒用 `is_stopped` 看一次，发现叫停立刻取消排队或用 `_kill` 结束整棵进程树。','之后收到过旧通知的一方再想自动通知，会被 `user_spoke` 拦下。','用户也能在终端里直接叫停：`python -P -m aichat_mcp stop`。']},
+  doctor:{d:'只读自检环境、软件、窗口与登记，输出可直接贴出去',
+    e:['caller-server','term-doctor','server-doctor','doctor-hosts','doctor-addresses','doctor-conversations','doctor-chatbox','doctor-cli','doctor-waiting','doctor-rounds','doctor-system','hosts-apps','hosts-data','apps-data','cli-jobs','waiting-jobs','system-windows','system-macos','windows-hosts','macos-hosts','project-docs','project-collab'],
+    m:['doctor.*','apps.*','data.*','hosts.*','conversations.Caller','conversations.current','conversations.given','conversations.relayed','conversations.rule','conversations.folder','conversations.exists','addresses.load_addresses','addresses.seek','chatbox.put_away','cli.search','cli.unreviewed','native.available','router.Channel','rounds.check_limit','rounds.waiting_for_user','jobs.Queue','jobs.alive','system.current','system.Desktop','system.Seen','system.Window','windows.Win32Desktop','windows._processes','windows._version','windows._reachable','windows._locked','windows._is_elevated','macos.MacDesktop','macos.Windows','macos.Activity','project.read_roles','project.project_language','project.read_text','i18n.*'],
+    s:['MCP 工具 `doctor`（标为纯只读）与终端 `python -P -m aichat_mcp doctor [项目目录]` 共用 `doctor.report`；终端入口在 `__main__.py` 直接分支，不装 `mcp` 也能独立运行。','分段自检且每项异常隔离（只写错误类型和 JSON 行号，绝不透传可能含路径或标题的错误原文）：`_tool` 检查版本、源码/安装来源以及 `.py`/`.json` 是否新于进程启动时间；`_system` 检查系统、语言、锁屏与桌面可达性。','`_host` 在已接入桌面实现的系统（Windows／Mac）经 `Desktop.inspect` 查窗口计数、版本号、权限与失配原因（托盘/类名/标题），未接入桌面实现时在 Mac 上可退回读 `.app/Contents/Info.plist`；`_app` 经 `cli.search`、`conversations.folder`、`hosts.extensions` 与协议处理器检查各家 CLI、插件、对话目录与链接。','仅 MCP 调用时跑 `_caller`：命中已知规则只写规则名，未认出才单行截断写出原文并附隐私提醒（`meta` 只列键名）；启动链只写匹配宿主名或进程文件名；核对是否命中 `relayed` / `made_in` / 后台会话。','传了项目目录时跑 `_roles`：用只读的 `addresses.seek` 和 `chatbox.put_away` 检查各角色（匿名写成「角色 1」），并检查上限、叫停、超 10 秒残留 `write.lock` 和近 24 小时中断任务；全程不调用 `state_folder` 和 `write_lock`，严格零写入。']},
+};
+
+const ALL_NODES={server:{l:'tools',o:'be',n:'server.py',t:SERVER_SPEC.t,m:SERVER_SPEC.m},...M};
+for(const [k,v] of Object.entries(ALL_NODES)){v.n=v.n||(k+'.py')}
+
+const ROW_ORDER=['entry',...LAYERS.flatMap(l=>l.rows.map(r=>r.id)),'storage'];
+const NODE_ROW={caller:0,term:0,docs:ROW_ORDER.length-1,collab:ROW_ORDER.length-1};
+LAYERS.forEach(l=>l.rows.forEach(r=>{const idx=ROW_ORDER.indexOf(r.id);r.keys.forEach(k=>NODE_ROW[k]=idx)}));
+
+// 1. 渲染六层泳道与直角卡片
+const renderCard=(k,b)=>{
+  const [oLabel,oCls]=OWNERS[b.o]||OWNERS.both;
+  const isSrv=k==='server';
+  const mCls=isSrv?'methods cols3':(b.m.length>=8&&(b.l==='sys'||b.l==='comm')?'methods cols2':'methods');
+  const pillsHtml=isSrv?`<div class="server-pills">${Object.keys(T).map(tk=>`<button class="spill" data-p="${tk}" type="button">${tk}</button>`).join('')}</div>`:'';
+  return `<article class="card${b.d?' data':''}" data-k="${k}" data-o="${b.o}" tabindex="0">
+    <div class="card-hd"><div class="card-top"><span class="card-name">${esc(b.n)}</span><span class="owner ${oCls}">${oLabel}</span></div><div class="card-sub">${esc(b.t)}</div></div>
+    <div class="card-bd">${pillsHtml}<div class="${mCls}">${b.m.map(([f,g])=>`<div class="me" data-m="${k}.${f}" title="${esc(g)}"><span class="me-name">${esc(f)}</span><span class="me-desc">${esc(g)}</span></div>`).join('')}</div></div>
+  </article>`;
+};
+
+$('lanes').innerHTML=LAYERS.map(layer=>`<section class="band" data-lane="${layer.id}">
+  <div class="band-rail">
+    <div class="lane-top"><span class="lane-num">${layer.num}</span><span class="lane-title">${layer.name}</span></div>
+    <span class="lane-desc">${layer.desc}</span>
+  </div>
+  <div class="band-body">${layer.rows.map(r=>`<div class="lane-row ${r.cols}" data-row-band="${r.id}">${r.keys.map(k=>renderCard(k,ALL_NODES[k])).join('')}</div>`).join('')}</div>
+</section>`).join('');
+
+const st={tool:'all',sub:'all',mod:null,owner:'all',lane:null,hover:null};
+
+// 预先计算每张卡片顶部／底部实际绑定到的子道列表，常态下也只在该卡真实占用的子道位置画极简引脚，交互点亮时像素级严丝合缝
+const CARD_PINS={};
+const addCardPin=(k,side,lane)=>{
+  const key=`${k}:${side}`;
+  (CARD_PINS[key]??=new Set()).add(lane);
+};
+for(const e of EDGES){
+  const [from,to,,,lane]=e;
+  const ra=NODE_ROW[from], rb=NODE_ROW[to];
+  if(ra===undefined||rb===undefined)continue;
+  if(ra===rb){
+    const s=ra>0?'t':'b';
+    addCardPin(from,s,lane);
+    addCardPin(to,s,lane);
+  }else{
+    const down=rb>ra;
+    addCardPin(from,down?'b':'t',lane);
+    addCardPin(to,down?'t':'b',lane);
+  }
+}
+
+// 2. 等宽分道总线骨架 + 按车道错位合并渲染器（紧贴并行、零重叠、零穿卡、零压字）
+const mergeIntervals=list=>{
+  if(!list.length)return [];
+  const s=list.map(([a,b])=>a<=b?[a,b]:[b,a]).sort((p,q)=>p[0]-q[0]);
+  const out=[s[0]];
+  for(let i=1;i<s.length;i++){
+    const last=out[out.length-1];
+    if(s[i][0]<=last[1]+1)last[1]=Math.max(last[1],s[i][1]);
+    else out.push(s[i]);
+  }
+  return out;
+};
+
+const computeBusGeometry=(rowBounds, busX)=>{
+  const BUS_W=BUS_LANES.length*LANE_PITCH+4;
+  const leftX=busX.left, rightX=busX.right;
+  const hY=[];
+  for(let i=0;i<rowBounds.length-1;i++){
+    hY[i]=(rowBounds[i].bottom+rowBounds[i+1].top)/2;
+  }
+  return {BUS_W,leftX,rightX,hY};
+};
+
+// 将一组激活边路由到各自专属的等宽总线子道，同车道同线型自动 merge 干线段，不同车道严格错开紧贴并行
+const routeOnBus=(rects, rowBounds, busX, activeEdges)=>{
+  const g=computeBusGeometry(rowBounds,busX);
+  const hSegs={}; // key: `${lane}:${up?1:0}` -> {ci: [[x1,x2],...]}
+  const vSegs={}; // key: `${lane}:${up?1:0}` -> {L:[], R:[]}
+  const stubs=[]; // {x1,y1,x2,y2,lane,up,arrow,label,lx,ly,to}
+  const srcPins=[]; // {x,y,lane}
+
+  const addH=(key,ci,x1,x2)=>{((hSegs[key]??={})[ci]??=[]).push([x1,x2])};
+  const addV=(key,sd,y1,y2)=>{((vSegs[key]??={L:[],R:[]})[sd]).push([y1,y2])};
+
+  for(const e of activeEdges){
+    const [from,to,label,side,lane,upFlag]=e;
+    const a=rects[from], b=rects[to];
+    if(!a||!b)continue;
+    const ra=NODE_ROW[from], rb=NODE_ROW[to];
+    const off=laneOffset(lane);
+    const up=Boolean(upFlag);
+    const segKey=`${lane}:${up?1:0}`;
+
+    if(ra===rb){
+      // 同行：借用该行上方的水平总线对应子道（第 0 行借下方）
+      const ci=ra>0?ra-1:0;
+      const yBus=g.hY[ci]+off;
+      const x1=a.cx+off, y1=ra>0?a.y:a.y+a.h;
+      const x2=b.cx+off, y2=ra>0?b.y:b.y+b.h;
+      stubs.push({x1,y1,x2:x1,y2:yBus,lane,up,arrow:false});
+      stubs.push({x1:x2,y1:yBus,x2,y2,lane,up,arrow:true,label,lx:(x1+x2)/2,ly:yBus,to});
+      srcPins.push({x:x1,y:y1,lane});
+      addH(segKey,ci,x1,x2);
+    }else if(Math.abs(rb-ra)===1){
+      // 相邻行：直接经中间水平总线的专属子道
+      const down=rb>ra, ci=Math.min(ra,rb);
+      const yBus=g.hY[ci]+off;
+      const x1=a.cx+off, y1=down?a.y+a.h:a.y;
+      const x2=b.cx+off, y2=down?b.y:b.y+b.h;
+      stubs.push({x1,y1,x2:x1,y2:yBus,lane,up,arrow:false});
+      stubs.push({x1:x2,y1:yBus,x2,y2,lane,up,arrow:true,label,lx:x2,ly:yBus,to});
+      srcPins.push({x:x1,y:y1,lane});
+      addH(segKey,ci,x1,x2);
+    }else{
+      // 跨多层：绑定子道出引脚 -> A 邻近水平子道 -> 侧边垂直主干子道 -> B 邻近水平子道 -> 绑定子道入引脚
+      const down=rb>ra;
+      const cA=down?ra:ra-1;
+      const cB=down?rb-1:rb;
+      const sd=side==='L'?'L':'R';
+      const vx=(sd==='L'?g.leftX:g.rightX)+off;
+      const yA=g.hY[cA]+off, yB=g.hY[cB]+off;
+      const x1=a.cx+off, y1=down?a.y+a.h:a.y;
+      const x2=b.cx+off, y2=down?b.y:b.y+b.h;
+      stubs.push({x1,y1,x2:x1,y2:yA,lane,up,arrow:false});
+      stubs.push({x1:x2,y1:yB,x2,y2,lane,up,arrow:true,label,lx:x2,ly:yB,to});
+      srcPins.push({x:x1,y:y1,lane});
+      addH(segKey,cA,x1,vx);
+      addV(segKey,sd,yA,yB);
+      addH(segKey,cB,vx,x2);
+    }
+  }
+  return {g,hSegs,vSegs,stubs,srcPins};
+};
+
+const drawBus=()=>{
+  const wrap=$('canvas'), svg=$('busSvg');
+  const wr=wrap.getBoundingClientRect();
+  const W=wrap.scrollWidth, H=wrap.scrollHeight;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.setAttribute('width',W);
+  svg.setAttribute('height',H);
+
+  const rects={};
+  wrap.querySelectorAll('[data-k]').forEach(el=>{
+    const r=el.getBoundingClientRect();
+    rects[el.dataset.k]={x:r.left-wr.left,y:r.top-wr.top,w:r.width,h:r.height,cx:r.left-wr.left+r.width/2,cy:r.top-wr.top+r.height/2};
+  });
+  const rowBounds=ROW_ORDER.map(rid=>{
+    const el=wrap.querySelector(`[data-row-band="${rid}"]`);
+    const r=el.getBoundingClientRect();
+    return {top:r.top-wr.top,bottom:r.bottom-wr.top};
+  });
+  const firstRail=wrap.querySelector('.band-rail').getBoundingClientRect();
+  const firstBody=wrap.querySelector('.band-body:not(.io)').getBoundingClientRect();
+  const busX={
+    left:(firstRail.right-wr.left+firstBody.left-wr.left)/2,
+    right:(firstBody.right-wr.left+W)/2,
+  };
+
+  // 选出当前要点亮的边（优先级：锁定模块 > 锁定子道 > 选中工具 > 总览悬停卡片）
+  const focusKey=st.mod||(!st.lane&&st.tool==='all'?st.hover:null);
+  let activeEdges=[];
+  if(focusKey){
+    activeEdges=EDGES.filter(e=>e[0]===focusKey||e[1]===focusKey);
+  }else if(st.lane){
+    activeEdges=EDGES.filter(e=>e[4]===st.lane);
+  }else if(st.tool!=='all'){
+    const tObj=T[st.tool];
+    const list=(st.tool==='notify'&&st.sub!=='all'&&tObj.subs[st.sub])?tObj.subs[st.sub]:tObj.e;
+    activeEdges=list.map(id=>EDGE_MAP[id]).filter(Boolean);
+  }
+  const hasSig=activeEdges.length>0;
+
+  const {g,hSegs,vSegs,stubs,srcPins}=routeOnBus(rects,rowBounds,busX,activeEdges);
+  const bw=g.BUS_W, half=bw/2;
+
+  const defs=`<defs>${BUS_LANES.map(l=>`<marker id="ar-${l.id}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1.4L9 5L0 8.6z" fill="${l.color}"/></marker>`).join('')}</defs>`;
+
+  // 1. 画一体化无缝总线外壳（去掉内部车道分隔线与交汇接缝，保持总线通道干净通透）
+  const topBusY=g.hY[0], botBusY=g.hY[g.hY.length-1];
+  const shellBoxes=[
+    [g.leftX-half, topBusY-half, bw, botBusY-topBusY+bw, 3],
+    [g.rightX-half, topBusY-half, bw, botBusY-topBusY+bw, 3],
+    ...g.hY.map(y=>[g.leftX-half, y-half, g.rightX-g.leftX+bw, bw, 2]),
+  ];
+  const shells=[
+    ...shellBoxes.map(([x,y,w,h,rx])=>`<rect class="bus-shell-out" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}"/>`),
+    ...shellBoxes.map(([x,y,w,h,rx])=>`<rect class="bus-shell" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}"/>`),
+  ];
+
+  // 2. 画每个模块真实绑定子道的极简常态短引脚（错落排布在各子道对应 X，点亮时与信号线严丝合缝）
+  const baseStubs=[];
+  const dimStub=hasSig?' dim':'';
+  for(const [k,r] of Object.entries(rects)){
+    const row=NODE_ROW[k];
+    if(row>0){
+      const lanes=[...(CARD_PINS[`${k}:t`]||[])];
+      const yB=g.hY[row-1]+half;
+      for(const ln of lanes){
+        const px=(r.cx+laneOffset(ln)).toFixed(1);
+        baseStubs.push(`<line class="bus-stub${dimStub}" x1="${px}" y1="${r.y.toFixed(1)}" x2="${px}" y2="${yB.toFixed(1)}"/>`);
+        baseStubs.push(`<circle class="bus-port${dimStub}" cx="${px}" cy="${r.y.toFixed(1)}" r="2"/>`);
+      }
+    }
+    if(row<ROW_ORDER.length-1){
+      const lanes=[...(CARD_PINS[`${k}:b`]||[])];
+      const yB=g.hY[row]-half;
+      for(const ln of lanes){
+        const px=(r.cx+laneOffset(ln)).toFixed(1);
+        baseStubs.push(`<line class="bus-stub${dimStub}" x1="${px}" y1="${(r.y+r.h).toFixed(1)}" x2="${px}" y2="${yB.toFixed(1)}"/>`);
+        baseStubs.push(`<circle class="bus-port${dimStub}" cx="${px}" cy="${(r.y+r.h).toFixed(1)}" r="2"/>`);
+      }
+    }
+  }
+
+  // 3. 按各自等宽子道绘制合并后的点亮信号（先画回查虚线，再画主调用实线）
+  const sigPaths=[];
+  for(const upFlag of [1,0]){
+    for(const laneObj of BUS_LANES){
+      const key=`${laneObj.id}:${upFlag}`;
+      const off=laneOffset(laneObj.id);
+      const cls=`sig${upFlag?' up':''}`;
+      if(hSegs[key]){
+        for(const [ci,list] of Object.entries(hSegs[key])){
+          const y=(g.hY[Number(ci)]+off).toFixed(1);
+          for(const [a,b] of mergeIntervals(list)){
+            sigPaths.push(`<line class="${cls}" stroke="${laneObj.color}" x1="${a.toFixed(1)}" y1="${y}" x2="${b.toFixed(1)}" y2="${y}"/>`);
+          }
+        }
+      }
+      if(vSegs[key]){
+        for(const sd of ['L','R']){
+          const x=((sd==='L'?g.leftX:g.rightX)+off).toFixed(1);
+          for(const [a,b] of mergeIntervals(vSegs[key][sd])){
+            sigPaths.push(`<line class="${cls}" stroke="${laneObj.color}" x1="${x}" y1="${a.toFixed(1)}" x2="${x}" y2="${b.toFixed(1)}"/>`);
+          }
+        }
+      }
+    }
+  }
+  // 终端垂直引脚与绑定子道的箭头（先画无箭头出线，再画有箭头入线；同一子道同方向去重）
+  const orderedStubs=[...stubs.filter(s=>!s.arrow),...stubs.filter(s=>s.arrow)];
+  const seenStub=new Set();
+  for(const s of orderedStubs){
+    const key=`${s.lane}:${s.up?1:0}:${s.x1.toFixed(1)},${s.y1.toFixed(1)}-${s.x2.toFixed(1)},${s.y2.toFixed(1)}:${s.arrow}`;
+    if(seenStub.has(key))continue;
+    seenStub.add(key);
+    const col=LANE_BY_ID[s.lane].color;
+    sigPaths.push(`<line class="sig${s.up?' up':''}" stroke="${col}" x1="${s.x1.toFixed(1)}" y1="${s.y1.toFixed(1)}" x2="${s.x2.toFixed(1)}" y2="${s.y2.toFixed(1)}"${s.arrow?` marker-end="url(#ar-${s.lane})"`:''}/>`);
+  }
+  const seenPin=new Set();
+  for(const p of srcPins){
+    const key=`${p.lane}:${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    if(seenPin.has(key))continue;
+    seenPin.add(key);
+    const col=LANE_BY_ID[p.lane].color;
+    sigPaths.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.7" fill="${col}" stroke="var(--surface)" stroke-width="1"/>`);
+  }
+
+  // 4. 交互路径小标签（仅在开启标签且当前路线简洁时显示，按子道与目标引脚去重并防重叠）
+  const tipHtml=[];
+  const showLabels=$('chkLabels').checked;
+  const rawTips=stubs.filter(s=>s.arrow&&s.label);
+  const grouped=new Map();
+  for(const s of rawTips){
+    const key=`${s.lane}:${s.to}:${Math.round(s.ly)}`;
+    if(!grouped.has(key))grouped.set(key,{...s,labels:[s.label]});
+    else{const gItem=grouped.get(key);if(!gItem.labels.includes(s.label))gItem.labels.push(s.label)}
+  }
+  const labelItems=[...grouped.values()].map(x=>({...x,text:x.labels.slice(0,2).join('／')}));
+  if(showLabels&&labelItems.length>0&&(labelItems.length<=18||focusKey||st.lane)){
+    const placed=[];
+    for(const s of labelItems){
+      const col=LANE_BY_ID[s.lane].color;
+      const lw=s.text.length*10+12, lh=17;
+      let lx=s.lx, ly=s.ly, tries=0;
+      while(tries<8&&placed.some(q=>Math.abs(q.x-lx)<(q.w+lw)/2+4&&Math.abs(q.y-ly)<lh+1)){
+        lx+=(tries%2===0?1:-1)*(lw*0.6+12);
+        tries++;
+      }
+      lx=Math.max(g.leftX+lw/2+18,Math.min(g.rightX-lw/2-18,lx));
+      placed.push({x:lx,y:ly,w:lw});
+      tipHtml.push(`<g class="sig-tip"><rect x="${(lx-lw/2).toFixed(1)}" y="${(ly-lh/2).toFixed(1)}" width="${lw.toFixed(1)}" height="${lh}" style="stroke:${col}"/><text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" style="fill:${col}">${esc(s.text)}</text></g>`);
+    }
+  }
+
+  svg.innerHTML=defs+shells.join('')+baseStubs.join('')+sigPaths.join('')+tipHtml.join('');
+};
+
+const render=()=>{
+  const wrap=$('canvas');
+  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',!st.mod&&!st.lane&&b.dataset.t===st.tool));
+  document.querySelectorAll('#owners button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===st.owner));
+  document.querySelectorAll('#busLegend button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ln===st.lane));
+  document.querySelectorAll('.spill').forEach(b=>b.classList.toggle('on',!st.mod&&!st.lane&&b.dataset.p===st.tool));
+  const subBar=$('notifySub');
+  subBar.classList.toggle('show',!st.mod&&!st.lane&&st.tool==='notify');
+  subBar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sub===st.sub));
+
+  const focusKey=st.mod||(!st.lane&&st.tool==='all'?st.hover:null);
+  const focused=Boolean(focusKey||st.lane||st.tool!=='all');
+  wrap.classList.toggle('has-focus',focused);
+
+  const hit=new Set();
+  let mCheck=()=>false;
+  if(focusKey){
+    hit.add(focusKey);
+    EDGES.forEach(e=>{if(e[0]===focusKey)hit.add(e[1]);if(e[1]===focusKey)hit.add(e[0])});
+    mCheck=m=>m.startsWith(focusKey+'.');
+  }else if(st.lane){
+    EDGES.filter(e=>e[4]===st.lane).forEach(e=>{hit.add(e[0]);hit.add(e[1])});
+  }else if(st.tool!=='all'){
+    const tObj=T[st.tool];
+    hit.add('server'); hit.add('caller');
+    if(st.tool==='stop'||st.tool==='doctor')hit.add('term');
+    const list=(st.tool==='notify'&&st.sub!=='all'&&tObj.subs[st.sub])?tObj.subs[st.sub]:tObj.e;
+    list.forEach(id=>{const e=EDGE_MAP[id];if(e){hit.add(e[0]);hit.add(e[1])}});
+    if(st.sub==='all')tObj.m.forEach(m=>hit.add(m.split('.')[0]));
+    mCheck=m=>tObj.m.includes(m)||tObj.m.includes(m.split('.')[0]+'.*');
+  }
+
+  wrap.querySelectorAll('[data-k]').forEach(el=>{
+    const k=el.dataset.k;
+    el.classList.toggle('on',focused&&hit.has(k));
+    el.classList.toggle('focus-main',st.mod===k);
+    if(el.classList.contains('card')){
+      const o=el.dataset.o;
+      const ok=st.owner==='all'||(st.owner==='be'&&(o==='be'||o==='both'))||(st.owner==='fe'&&(o==='fe'||o==='both'))||(st.owner==='mac'&&o==='mac');
+      el.classList.toggle('role-dim',!focused&&!ok);
+    }
+  });
+  wrap.querySelectorAll('[data-m]').forEach(el=>el.classList.toggle('on',focused&&mCheck(el.dataset.m)));
+
+  const det=$('detail');
+  if(st.mod){
+    const info=ALL_NODES[st.mod];
+    const layer=LAYERS.find(x=>x.id===info.l);
+    const [oLabel,oCls]=OWNERS[info.o]||OWNERS.both;
+    const ups=EDGES.filter(e=>e[1]===st.mod);
+    const downs=EDGES.filter(e=>e[0]===st.mod);
+    const btnOf=(k,note,ln)=>{
+      const col=LANE_BY_ID[ln].color;
+      const dot=`<i class="lg-dot" style="background:${col};width:8px;height:8px;border-radius:50%"></i>`;
+      return ALL_NODES[k]?`<button class="dep-link" data-jump="${k}" type="button">${dot}${esc(ALL_NODES[k].n)}${note?`<small>${esc(note)}</small>`:''}</button>`:`<span class="dep-link">${dot}${esc(k)}${note?`<small>${esc(note)}</small>`:''}</span>`;
+    };
+    det.innerHTML=`<h2><span>${esc(info.n)}</span><span class="lane-num">${layer.num} ${layer.name}</span><span class="owner ${oCls}">${oLabel}</span><button class="fbtn" id="clearMod" type="button" style="margin-left:auto">返回全图 (Esc)</button></h2>
+      <p class="lead">${esc(info.t)}</p>
+      <ul>${info.m.map(([f,g])=>`<li><code>${esc(f)}</code>：${esc(g)}</li>`).join('')}</ul>
+      <div class="dep-cols">
+        <div class="dep-box"><h3>上游调用方（${ups.length}）</h3><div class="dep-links">${ups.length?ups.map(e=>btnOf(e[0],e[2],e[4])).join(''):'<span class="lane-desc">入口或由系统按需加载</span>'}</div></div>
+        <div class="dep-box"><h3>下游依赖方（${downs.length}）</h3><div class="dep-links">${downs.length?downs.map(e=>btnOf(e[1],e[2],e[4])).join(''):'<span class="lane-desc">底层模块（通用读写与多语言见 project / i18n）</span>'}</div></div>
+      </div>`;
+  }else if(st.lane){
+    const lnObj=LANE_BY_ID[st.lane];
+    const list=EDGES.filter(e=>e[4]===st.lane);
+    det.innerHTML=`<h2><i class="lg-dot" style="background:${lnObj.color};width:14px;height:14px;border-radius:3px"></i><span>总线子道 #${LANE_INDEX[st.lane]+1}：${esc(lnObj.name)}</span><button class="fbtn" id="clearMod" type="button" style="margin-left:auto">返回全图 (Esc)</button></h2>
+      <p class="lead">该子道在横竖总线中独占第 ${LANE_INDEX[st.lane]+1} 条等宽轨道，所有经过此子道的模块引脚与箭头均绑定在同一轨道位置，与其他并行通道紧贴错开、互不重叠。</p>
+      <ul>${list.map(e=>`<li><code>${esc(e[0])}</code> → <code>${esc(e[1])}</code>：${esc(e[2])}${e[5]?'（回查上层，虚线）':''}</li>`).join('')}</ul>`;
+  }else if(st.tool!=='all'){
+    const tObj=T[st.tool];
+    det.innerHTML=`<h2><code>${st.tool}</code><span>${esc(tObj.d)}</span></h2><ol>${tObj.s.map(s=>`<li>${md(s)}</li>`).join('')}</ol>`;
+  }else{
+    det.innerHTML=`<h2>七个 MCP 工具与六道并行总线总览</h2>
+      <p class="lead">总线内部预先切分为 6 条等宽子道（按业务通道分槽，后续扩充只需在 <code>BUS_LANES</code> 追加一项即可自动加宽总线）；悬停卡片、点击工具按钮、模块卡片或上方子道图例即可点亮对应轨道（按 <code>Esc</code> 返回）。</p>
+      <ul>${Object.entries(T).map(([k,v])=>`<li><code>${k}</code>：${esc(v.d)}</li>`).join('')}</ul>`;
+  }
+  requestAnimationFrame(drawBus);
+};
+
+$('tools').innerHTML=`<span class="bar-label">工具：</span>`+[['all','全部'],...Object.keys(T).map(k=>[k,k])].map(([k,n])=>`<button class="tbtn" data-t="${k}" aria-pressed="false" type="button">${n}</button>`).join('');
+$('busLegend').innerHTML=`<span class="bar-label">总线子道（6 道等宽）：</span>`+BUS_LANES.map(l=>`<button class="lg-btn" data-ln="${l.id}" aria-pressed="false" type="button"><i class="lg-dot" style="background:${l.color}"></i>${esc(l.name)}</button>`).join('')+`<span class="lg-style"><i></i>调用 <i class="dash"></i>回查上层</span>`;
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.mod=null;st.lane=null;st.tool=b.dataset.t;st.sub='all';render()}});
+$('busLegend').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const ln=b.dataset.ln;st.mod=null;st.tool='all';st.sub='all';st.lane=(st.lane===ln?null:ln);render()}});
+$('owners').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.owner=b.dataset.o;render()}});
+$('notifySub').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.lane=null;st.sub=b.dataset.sub;render()}});
+$('chkCompact').addEventListener('change',e=>{$('canvas').classList.toggle('compact',e.target.checked);requestAnimationFrame(drawBus)});
+$('chkLabels').addEventListener('change',()=>requestAnimationFrame(drawBus));
+$('canvas').addEventListener('click',e=>{
+  const p=e.target.closest('[data-p]');
+  if(p){e.stopPropagation();st.mod=null;st.lane=null;st.tool=p.dataset.p;st.sub='all';render();return}
+  const c=e.target.closest('.card');
+  if(c){const k=c.dataset.k;st.lane=null;st.mod=(st.mod===k?null:k);if(st.mod)st.tool='all';render();return}
+  if(st.mod||st.lane){st.mod=null;st.lane=null;render()}
+});
+$('canvas').addEventListener('mouseover',e=>{
+  const c=e.target.closest('.card');
+  const k=c?c.dataset.k:null;
+  if(k!==st.hover&&!st.mod&&!st.lane&&st.tool==='all'){st.hover=k;render()}
+});
+$('canvas').addEventListener('mouseleave',()=>{if(st.hover){st.hover=null;if(!st.mod&&!st.lane&&st.tool==='all')render()}});
+$('detail').addEventListener('click',e=>{
+  if(e.target.id==='clearMod'){st.mod=null;st.lane=null;render();return}
+  const j=e.target.closest('[data-jump]');
+  if(j){st.lane=null;st.mod=j.dataset.jump;st.tool='all';render();const el=document.querySelector(`.card[data-k="${st.mod}"]`);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})}
+});
+$('themeBtn').addEventListener('click',()=>{
+  const r=document.documentElement;
+  const cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+  r.setAttribute('data-theme',cur==='dark'?'light':'dark');
+});
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>requestAnimationFrame(drawBus)).observe($('canvas'));
+window.addEventListener('resize',()=>requestAnimationFrame(drawBus));
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&(st.mod||st.lane||st.tool!=='all')){st.mod=null;st.lane=null;st.tool='all';st.sub='all';render()}});
+render();
+
+// 3. 后台 cli 送法时序图
+const L=[120,420,720,1020],S=[
+  [0,1,'cli.send 经 jobs.Queue 写任务文件，状态「排队」'],
+  [0,2,'jobs.launch 启动后台进程，notify 随即返回'],
+  [2,1,'cli.run 等前面的任务都做完，改成「处理中」'],
+  [2,3,'cli._work 启动命令行，通知文字从标准输入送进去'],
+  [3,1,'运行输出写进同名 .log；它自己也能用 aichat 工具回帖'],
+  [2,1,'每 0.5 秒：刷新心跳，查有没有叫停'],
+  [2,1,'_read_log 读结果，存会话编号，写下成败'],
+  [2,1,'cli.run 看后面还有没有排队的，有就接着做'],
+  [0,1,'用户叫停：rounds.stop 写下叫停时间',1],
+  [2,3,'发现叫停：cli._kill 结束整棵进程树',1],
+];
+const top=74,gap=50,SH=top+S.length*gap+22;
+const sTxt=(x,y,s,c='',a='')=>`<text x="${x}" y="${y}" class="${c}"${a?` text-anchor="${a}"`:''}>${esc(s)}</text>`;
+$('seq').setAttribute('viewBox',`0 0 1140 ${SH}`);
+$('seq').innerHTML=`<defs>${[['ink','var(--ink)'],['red','var(--red)']].map(([c,f])=>`<marker id="a-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1L9 5L0 9z" fill="${f}"/></marker>`).join('')}</defs>`+
+  ['发起方的 MCP 服务','.collab/ 里的文件','后台进程 aichat_mcp.cli','claude、codex 或 agy'].map((n,i)=>`<line class="life" x1="${L[i]}" x2="${L[i]}" y1="44" y2="${SH}"/><g class="hd"><rect x="${L[i]-104}" y="6" width="208" height="38"/>${sTxt(L[i],30,n,'','middle')}</g>`).join('')+
+  S.map(([a,b,t,r],i)=>{const y=top+i*gap+22,d=b>a?1:-1;return `<path class="msg${r?' stop':''}" d="M${L[a]} ${y}L${L[b]-d*3} ${y}" marker-end="url(#a-${r?'red':'ink'})"/>${sTxt(Math.abs(a-b)>1?(a===0?L[1]:L[2]):(L[a]+L[b])/2,y-9,t,'lb'+(r?' red':''),'middle')}`}).join('');
 }
 </script>
 </body>
