@@ -43,9 +43,9 @@ def role_names(language: str) -> list[str]:
 
 
 def nodes() -> Iterator[tuple[str, ast.AST]]:
-    for path in SOURCE.glob("*.py"):
+    for path in SOURCE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            yield f"{path.name}:{getattr(node, 'lineno', 0)}", node
+            yield f"{path.relative_to(SOURCE)}:{getattr(node, 'lineno', 0)}", node
 
 
 def test_messages_match_the_code() -> None:

@@ -20,7 +20,7 @@
 ## 2. 文档在哪
 
 见[文档地图](docs/README.md)：每份文档写给谁、讲什么、什么时候更新。
-每一方做了什么、有什么计划，都在自己的文件夹里整理：后端 `docs/backend/`，前端 `docs/frontend/`，第三方 `docs/reviewer/`，各有一份计划和一组执行记录。审查报告和正式回复另放 `docs/reviews/`。`docs/archive/` 是 12-24 之前的旧计划和记录，只供查阅，不再增加。
+后端、前端、前端-Mac 和第三方分别在 `docs/backend/`、`docs/frontend/`、`docs/frontend_mac/` 和 `docs/reviewer/` 维护自己的计划和执行记录。审查报告和正式回复另放 `docs/reviews/`。`docs/archive/` 是 12-24 之前的旧计划和记录，只供查阅，不再增加。
 用词按[词汇表](docs/glossary.md)。
 
 ## 3. 对所有人的约定
@@ -56,8 +56,9 @@
 ## 6. 前端
 
 - 前端（Codex）负责碰桌面的和给用户看的部分，连同对应的测试，计划见[前端计划](docs/frontend/frontend_plan.md)：
-  - **桌面投递**：`system.py`、`win32.py`、`chatbox.py`、`waiting.py`、`hosts.py`、`hosts/`，以及要新写的 `macos.py`；
+  - **桌面投递**：`system.py`、`win32.py`、`chatbox.py`、`waiting.py`、`hosts.py`、`hosts/`，以及 [Mac 桌面实现](src/aichat_mcp/macos/)；
   - **给用户看的**：`doctor.py`、`progress.py`，`messages.json` 的措辞。
+- 前端-Mac（Codex）在 Mac 上承接 [F02](docs/frontend/frontend_plan.md#f02) 的 macOS 桌面投递和对应测试，维护[独立计划](docs/frontend_mac/frontend_mac_plan.md)与[执行记录](docs/frontend_mac/frontend_mac_log/README.md)。涉及共享接口时按第 7 节确认。
 - 一次交一个能单独验收的行为；涉及焦点、剪贴板、自动回车的各自单列。
 - 用量不够时发「通知」，写清已验、未验和接手位置，由用户决定等还是换人。
 
@@ -68,6 +69,7 @@
 | **用户** | — | 定设计取舍、定稿本文、真实环境验收、决定何时提交 |
 | **后端** | Claude | 工具接口、路由、后台通道、帖子和计划，见第 5 节 |
 | **前端** | Codex | 桌面投递、自检、进度表、提示文字的措辞，见第 6 节 |
+| **前端-Mac** | Codex | macOS 桌面投递和对应测试，见第 6 节 |
 | **第三方** | Antigravity | 审查、复验、提建议，维护架构图、README 和协议说明；不改代码逻辑，用户或维护方明确委托时可以只润色注释 |
 
 **往来记在哪**：讨论、通知、确认、交付都追加到 `docs/collab/threads/YYYY-MM-DD.md` 末尾，一天一个文件；[索引](docs/collab/threads.md)列出主题和按天的文件，用法写在索引开头。装了 AIChat 工具时用 `new` 开帖，时间、锚点、链接和索引会自动写好，只需填正文，需要对方处理时再用 `notify` 通知一次，读完「复验通过」或「结项」帖，没有要你接着做的事，就不要再用 `notify`；没装时照下面的格式手写，时间取系统当前时间，精确到秒；以前只写日期的帖子照样认得。
@@ -88,7 +90,7 @@
 - 第三方：要处理的工作、还需确认什么，结论同步到哪份文档。
 ```
 
-- **署名**写在标题第三段：后端、前端或第三方。
+- **署名**写在标题第三段，用角色表里的名字（后端、前端、前端-Mac 或第三方）。
 - **类型**写在标题第四段，只用这 8 种：提议、回复、确认、通知、交付、复验通过、复验待修、结项。补充说明写进正文。用户的决定由当事一方转述，写明「用户 MM-DD 定」。
 - **下一步**一行一个角色，没有要做的就不写；通知谁，就要有谁那一行，`notify` 会检查。
 - **只追加**：不改别人的帖子，自己说错了另发一帖更正。发出后不改标题。
@@ -107,6 +109,7 @@
 | 两份 `README`、`docs/protocol.md`、`docs/protocol.en.md` | 第三方 | 只读；对外用法变了，在交付帖里列出来，大改先发帖确认 |
 | `docs/backend/` | 后端 | 只读；进度和待办发帖同步 |
 | `docs/frontend/` | 前端 | 只读；进度和待办发帖同步 |
+| `docs/frontend_mac/` | 前端-Mac | 只读，进度和待办发帖同步 |
 | `docs/reviewer/` | 第三方：计划只收自己独立主导的事项；随前后端做的复验只写执行记录，引用原编号 | 只读；进度和待办发帖同步 |
 | `docs/api/` | 第三方 | 只读；改了模块、主要方法或调用关系，在交付帖里列出来 |
 | `docs/collab/` | 各方追加 | 帖子只追加；索引都可更新 |

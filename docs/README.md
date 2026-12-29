@@ -13,6 +13,7 @@ docs/
     api/                源码说明：architecture.html 架构图，用浏览器打开
     backend/            后端：backend_plan.md 计划、backend_log/ 执行记录
     frontend/           前端：frontend_plan.md 计划、frontend_log/ 执行记录
+    frontend_mac/       前端-Mac 的 frontend_mac_plan.md 计划、frontend_mac_log/ 执行记录
     reviewer/           第三方自己的 reviewer_plan.md 计划、reviewer_log/ 执行记录
     archive/            12-24 之前的旧计划和记录
     collab/             前后端往来（threads.md 索引 + threads/YYYY-MM-DD.md）
@@ -45,6 +46,8 @@ docs/
 | [`backend/backend_log/`](backend/backend_log/README.md) | 所有参与者 | 后端的按日执行记录 | 记录 | 每做完一步 |
 | [`frontend/frontend_plan.md`](frontend/frontend_plan.md) | 所有参与者 | 前端的计划：主表、架构、未完成事项的详情 | 现状 | 事项、排期或状态变了 |
 | [`frontend/frontend_log/`](frontend/frontend_log/README.md) | 所有参与者 | 前端的按日执行记录 | 记录 | 每做完一步 |
+| [`frontend_mac/frontend_mac_plan.md`](frontend_mac/frontend_mac_plan.md) | 所有参与者 | 前端-Mac 的计划、桌面投递范围和真机验收顺序 | 现状 | 事项、排期或状态变了 |
+| [`frontend_mac/frontend_mac_log/`](frontend_mac/frontend_mac_log/README.md) | 所有参与者 | 前端-Mac 的按日执行记录 | 记录 | 每做完一步 |
 | [`reviewer/reviewer_plan.md`](reviewer/reviewer_plan.md) | 所有参与者 | 第三方的计划：只收第三方独立主导的事项；随前后端做的复验不算 | 现状 | 事项、排期或状态变了 |
 | [`reviewer/reviewer_log/`](reviewer/reviewer_log/README.md) | 所有参与者 | 第三方的按日执行记录，复验引用原来的 B／F 编号 | 记录 | 每做完一步 |
 | [`archive/plan.md`](archive/plan.md) | 所有参与者 | 12-24 之前的共用计划，不再增加 | 记录 | — |

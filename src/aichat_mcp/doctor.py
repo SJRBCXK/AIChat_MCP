@@ -120,7 +120,7 @@ def _system(repo: Path | None, desktop: Desktop | None) -> Lines:
 
 def _host(host: str, repo: Path | None, desktop: Desktop | None) -> Lines:
     name, file = hosts.name(host), f"hosts/{host}.json"
-    if desktop is None:
+    if desktop is None or (getattr(desktop, "platform", "") == "darwin" and not hosts.setting(host, "windows.darwin")):
         if hosts.bundles(host):
             packages = _packages(host)
             for version, personal, _ in packages:
@@ -129,7 +129,13 @@ def _host(host: str, repo: Path | None, desktop: Desktop | None) -> Lines:
             if not packages:
                 yield False, i18n.tr("doctor.no_bundle", name=name, wanted=i18n.join(hosts.bundles(host)), file=file)
         return
-    seen, windows = desktop.inspect(host), desktop.windows(host)
+    try:
+        seen, windows = desktop.inspect(host), desktop.windows(host)
+    except ValueError as error:
+        if str(error) != i18n.tr("mac.permission"):
+            raise
+        yield True, f"{name} · {i18n.tr('mac.permission')}"
+        return
     name = " ".join([name, *sorted({item.version for item in seen if item.version})])
     if windows:
         here = ""
@@ -282,15 +288,25 @@ def _role(repo: Path, name: str, address: Address, desktop: Desktop | None) -> L
     if not address.host:
         yield False, text
         return
+    on_mac = getattr(desktop, "platform", "") == "darwin"
+    if on_mac:
+        from aichat_mcp.macos import paste_rules
+
+        if not paste_rules(address):
+            yield True, f"{text} · {i18n.tr('mac.unsupported')}"
+            return
     text += i18n.tr("doctor.auto_send") if address.auto_send else i18n.tr("doctor.paste_only")
     if desktop is None:
         yield True, text + i18n.tr("doctor.no_window_here")
     elif chatbox.put_away(desktop, address):
         yield False, text + i18n.tr("doctor.put_away")
-    elif seek(repo, address, desktop)[0]:
-        yield False, text + i18n.tr("doctor.window_found")
     else:
-        yield True, text + i18n.tr("doctor.window_lost")
+        window, matched = seek(repo, address, desktop)
+        # Mac 独立弹窗不靠链接切回。仅认原窗口或唯一重匹配，不认同项目兜底窗口。
+        found = window is not None
+        if on_mac and address.own_window and window:
+            found = window.title == address.title and window.hwnd == matched.hwnd
+        yield not found, text + (i18n.tr("doctor.window_found") if found else i18n.tr("doctor.window_lost"))
     if address.missing:
         yield True, i18n.tr("doctor.chat_gone", name=name)
 
