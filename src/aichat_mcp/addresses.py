@@ -31,6 +31,14 @@ class Address:
     conversation: str = ""  # 对话编号，通知时先切回这个对话；没拿到是空的
     chat_url: str = ""  # 对话的网址，只有在云端运行、本机没有存的对话才有
 
+    def same_recipient(self, other: "Address") -> bool:
+        """本轮收件目标和回车授权是否仍相同。前一条通知可能刚更新了窗口编号和侧栏所在窗口的文件标题。"""
+        return (
+            self.id == other.id and self.app == other.app and self.method == other.method
+            and self.conversation == other.conversation and self.chat_name == other.chat_name and self.chat_url == other.chat_url
+            and self.auto_send == other.auto_send and (not self.titled or self.title == other.title)
+        )
+
     @property
     def place(self) -> dict[str, Any]:
         """这个位置的设置：走哪条通道、在哪个宿主里等。设置里已经没有时是空的。"""
@@ -92,8 +100,13 @@ def load_addresses(repo: Path) -> dict[str, Address]:
 
 def _save(repo: Path, address: Address) -> None:
     with write_lock(repo):
-        data = {id: asdict(item) for id, item in load_addresses(repo).items()} | {address.id: asdict(address)}
-        write_text(state_folder(repo) / "addresses.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        _write(repo, address)
+
+
+def _write(repo: Path, address: Address) -> None:
+    """写进地址簿，调用前先拿到写锁。"""
+    data = {id: asdict(item) for id, item in load_addresses(repo).items()} | {address.id: asdict(address)}
+    write_text(state_folder(repo) / "addresses.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
 def save_session(repo: Path, address: Address, session: str) -> None:
@@ -170,7 +183,8 @@ def register(
         owner = next((o for o in others if (o.app, o.conversation) == (app, conversation)), None)
         if owner:
             raise ValueError(i18n.tr("register.conversation_taken", name=owner.name))
-    taken = _taken(others, address.own_window, windows)
+    held, guessed = _taken(others, address.own_window, windows)
+    taken = guessed | held
     if window:
         found = [w for w in here if window in w.title or window == str(w.hwnd)]
         if len(found) == 1 and found[0].hwnd in taken:
@@ -202,10 +216,11 @@ def register(
 
 @in_project_language
 def locate(repo: Path, address: Address, desktop: Desktop) -> Window:
-    """解析并校验地址对应的存活窗口；原句柄失效时尝试唯一重匹配并刷新缓存，歧义时要求重新建联。"""
-    window, found = seek(repo, address, desktop)
-    if found != address:
-        _save(repo, found)
+    """找到地址对应的窗口，不存盘；编号变了就按标题找，分不清时要求重新建联。
+
+    返回的窗口编号和登记的不一样，说明是找来的，还没证实；送到并核验过，再用 ``remember`` 记下。
+    """
+    window, _ = seek(repo, address, desktop)
     if window:
         return window
     if address.titled and not address.own_window and not address.switchable:  # 切不过去，只能请用户自己切
@@ -216,29 +231,40 @@ def locate(repo: Path, address: Address, desktop: Desktop) -> Window:
 def seek(repo: Path, address: Address, desktop: Desktop) -> tuple[Window | None, Address]:
     """只读定位目标窗口（不落盘）：返回 ``(命中的窗口或 None, 建议刷新后的地址对象)``。"""
     windows = desktop.windows(address.host)
-    current = next((w for w in windows if w.hwnd == address.hwnd), None)
     others = [item for item in load_addresses(repo).values() if item.id != address.id]
-    here = [w for w in windows if hosts.shows(address.host, w.title, repo.name)]
-    taken = _taken(others, address.own_window, windows)
-    only_main = len(here) == 1  # 独立窗口是从主窗口拖出来的，只剩一个就当它是主窗口，独立窗口的对话又回到了里面
-    if only_main and not address.own_window and address.conversation and address.place.get("command"):
-        taken = {}  # 能把光标放进自己侧栏的，不会贴进别人的聊天框
-    if current and not address.own_window and current.hwnd in taken:  # 建联时认错了，那是别人的独立窗口
-        current = None
-    if current and _still_right(repo, address, current):
-        return current, address
-    if current is None:
-        again = [w for w in windows if w.hwnd not in taken and _still_right(repo, address, w)]
-        if len(again) == 1 and only_main and address.own_window:
-            return again[0], address  # 只是暂住在主窗口里，不能记成它自己的，否则再拖出来时，侧栏会被送进独立窗口
-        if len(again) == 1:
-            title = address.title if address.titled else again[0].title  # 对话名要留着核对，窗口现在可能显示着别的文件
-            return again[0], replace(address, hwnd=again[0].hwnd, title=title)
-    if address.switchable and (address.titled or not hosts.names_project(address.host)):  # 链接或搜索会切到对话所在的窗口，先到这个项目的任一窗口就行
-        here = [w for w in here if address.own_window or w.hwnd not in taken]
-        if here:
-            return current if current in here else here[0], address
-    return None, address
+    held, guessed = _taken(others, address.own_window, windows)
+    target = hosts.WindowTarget(
+        project=repo.name, host=address.host, hwnd=address.hwnd, title=address.title,
+        own_window=address.own_window, titled=address.titled, linked=bool(address.conversation),
+        switchable=address.switchable, can_focus=bool(address.place.get("command")),
+    )
+    claims = hosts.WindowClaims(frozenset(held), frozenset(guessed))
+    choice = hosts.select_window(target, tuple(windows), claims)
+    window = choice.window
+    if window and choice.reason is hosts.WindowReason.UNIQUE:
+        title = address.title if address.titled else window.title  # 对话名要留着核对，窗口现在可能显示着别的文件
+        return window, replace(address, hwnd=window.hwnd, title=title)
+    return window, address
+
+
+def holder(repo: Path, address: Address, hwnd: int) -> Address | None:
+    """窗口 ``hwnd`` 被谁占着，``address`` 不能用；没人占就是 ``None``。只认登记的编号，不看标题。"""
+    return _holder([item for item in load_addresses(repo).values() if item.id != address.id], address.own_window, hwnd)
+
+
+def remember(repo: Path, address: Address, window: Window) -> bool:
+    """通知送到并核验过以后，记下实际用的窗口编号，返回有没有更新。``address`` 是送之前读到的登记。
+
+    期间重新建联过、窗口已被别人占着的，不覆盖。独立窗口不更新编号，每次按标题找：它回到主窗口里时标题一样，
+    记下来就会把主窗口当成它独占的。写锁一直拿不到时抛 ``ValueError``，通知已经送到，不能因此重发。
+    """
+    if address.own_window or window.hwnd == address.hwnd:
+        return False
+    with write_lock(repo):
+        if load_addresses(repo).get(address.id) != address or holder(repo, address, window.hwnd):
+            return False
+        _write(repo, replace(address, hwnd=window.hwnd, title=address.title if address.titled else window.title))
+    return True
 
 
 def _place_here(app: str, places: dict, caller: conversations.Caller | None, desktop: Desktop | None) -> str:
@@ -295,20 +321,19 @@ def _same_name(shown: str, chat_name: str) -> bool:
     return shown == chat_name or len(shown) > 1 and shown.endswith("…") and chat_name.startswith(shown[:-1])
 
 
-def _taken(others: list[Address], own_window: bool, windows: list[Window]) -> dict[int, Address]:
-    """构建已被占用窗口的 ``{窗口句柄: 占用角色}`` 映射：独占窗口全局互斥，非独占侧栏可共用主窗口。
+def _taken(others: list[Address], own_window: bool, windows: list[Window]) -> tuple[dict[int, Address], dict[int, Address]]:
+    """哪些窗口是别人的，返回两份 ``{窗口句柄: 占用角色}``：编号对得上的，和只是标题像的。独占窗口全局互斥，侧栏可以共用主窗口。
 
-    窗口句柄在宿主重启后会变化，已关闭旧句柄的独占窗口回退按标题匹配，防止侧栏误登记或重连至他人独立窗口。
+    重启后编号会变，原来的独占窗口只能按标题猜。标题只说明窗口现在显示着什么：也可能是那个对话回到了主窗口里。
     """
     still_open = {window.hwnd for window in windows}
-    return {
-        window.hwnd: other for window in windows for other in others
-        if (other.hwnd == window.hwnd and (other.own_window or own_window))
-        or (other.own_window and other.hwnd not in still_open and other.title == window.title)
+    held = {w.hwnd: other for w in windows if (other := _holder(others, own_window, w.hwnd))}
+    guessed = {
+        w.hwnd: other for w in windows for other in others
+        if other.own_window and other.hwnd not in still_open and other.title == w.title
     }
+    return held, guessed
 
 
-def _still_right(repo: Path, address: Address, window: Window) -> bool:
-    if address.own_window or address.titled and not address.conversation:  # 标题变了，显示的可能是代码文件或别的对话
-        return window.title == address.title
-    return hosts.shows(address.host, window.title, repo.name)
+def _holder(others: list[Address], own_window: bool, hwnd: int) -> Address | None:
+    return next((other for other in others if other.hwnd == hwnd and (other.own_window or own_window)), None)

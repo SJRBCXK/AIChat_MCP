@@ -271,6 +271,80 @@ def test_restarted_windows_are_not_mixed_up(repo: Path, desktop: FakeDesktop, po
     assert register(repo, "第三方", "claude", method="window", window="23", desktop=desktop).hwnd == 23
 
 
+def test_waiting_rechecks_the_recipient_and_window(repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """等用户停手时，收件人或回车授权变了就停，只有编号变了就用新窗口。"""
+    original = register(repo, "前端", "codex", window="12", auto_send=True, desktop=desktop)
+    wait = desktop.wait_idle
+
+    def rebind(seconds: float, deadline: float) -> None:
+        wait(seconds, deadline)
+        _save(repo, changed)
+
+    monkeypatch.setattr(desktop, "wait_idle", rebind)
+    monkeypatch.setattr("aichat_mcp.conversations.exists", lambda app, conversation: True)  # 新旧对话都可用
+    for changed in (replace(original, conversation="another"), replace(original, method="window"), replace(original, auto_send=False)):
+        _save(repo, original)
+        desktop.actions.clear()
+        with pytest.raises(ValueError, match="登记"):
+            notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+        assert desktop.actions == ["等空闲5"] and rounds._load(repo)["notices"] == {}
+        assert load_addresses(repo)["frontend"] == changed
+
+    # 原窗口仍在，不能用等候前选中的旧编号。
+    _save(repo, original)
+    desktop.open[22] = desktop.open[12]
+    changed = replace(original, hwnd=22)
+    assert "已发送" in notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+    assert desktop.front == 22 and "切到12" not in desktop.actions and len(desktop.sent) == 1
+
+
+def test_only_verified_delivery_refreshes_the_window(repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """归还后先按实际回车记账，再尝试写回核验过的窗口；写回失败也不重发。"""
+    original = register(repo, "前端", "codex", window="12", auto_send=True, desktop=desktop)
+    desktop.open = {22: desktop.open[12]}
+    events: list[str] = []
+
+    def record(*args: object, auto: bool, by_user: bool) -> None:
+        assert desktop.clipboard == "用户复制的"
+        events.append("自动回车" if auto else "只粘贴")
+
+    def remember(repo: Path, address: object, window: Window) -> bool:
+        assert address == original and window.hwnd == 22
+        events.append("写回")
+        raise failure
+
+    monkeypatch.setattr(rounds, "record", record)
+    monkeypatch.setattr("aichat_mcp.addresses.remember", remember)
+    for failure in (ValueError("写锁超时"), OSError("无法写入")):
+        events.clear()
+        desktop.sent.clear()
+        desktop.actions.clear()
+        result = notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+        assert "已发送" in result and "窗口" in result
+        assert events == ["自动回车", "写回"] and len(desktop.sent) == 1
+        assert sum(a.startswith(f"ctrl+v「{MARK}") for a in desktop.actions) == 1
+        assert load_addresses(repo)["frontend"] == original
+
+    events.clear()
+    desktop.sent.clear()
+    with monkeypatch.context() as extra:
+        extra.setattr(desktop, "_paste", lambda: setattr(desktop, "box", desktop.clipboard + "多了一行"))
+        assert "还有别的内容" in notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+    assert events == ["只粘贴"] and not desktop.sent and load_addresses(repo)["frontend"] == original
+
+    # 通知已贴进去了，最后查占用时读地址簿失败，也得记下编号，不能回车或重发。
+    events.clear()
+    desktop.box = ""
+    def unavailable(*args: object) -> None:
+        if desktop.box:
+            raise PermissionError("暂时无法读取地址簿")
+
+    monkeypatch.setattr("aichat_mcp.addresses.holder", unavailable)
+    with pytest.raises(ValueError, match="不要重复通知"):
+        notify(repo, "后端", "前端", post, "看下", desktop=desktop)
+    assert events == ["只粘贴"] and not desktop.sent and load_addresses(repo)["frontend"] == original
+
+
 def test_each_app_is_focused_its_own_way(repo: Path, desktop: FakeDesktop, post: str) -> None:
     register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
@@ -720,10 +794,10 @@ def test_window_is_checked_before_pasting(repo: Path, desktop: FakeDesktop, post
     register(repo, "后端", "claude", method="window", window="写工具", desktop=desktop)
     register(repo, "前端", "codex", desktop=desktop)
     title = desktop.open.pop(11)
-    # 重启后句柄变了：独立窗口按原标题找回，并更新登记
+    # 重启后句柄变了：独立窗口每次按原标题找，登记不动
     desktop.open[21] = title
     notify(repo, "前端", "后端", post, "看下", desktop=desktop)
-    assert load_addresses(repo)["backend"].hwnd == 21
+    assert desktop.front == 21 and load_addresses(repo)["backend"].hwnd == 11
     # 独立窗口切成了代码文件：不能粘进去
     desktop.open[21] = f"contracts.py - {repo.name} - {VS}"
     desktop.actions.clear()

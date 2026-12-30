@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aichat_mcp import apps, chatbox, doctor, hosts, rounds, system
+from aichat_mcp import adapter, apps, chatbox, doctor, hosts, rounds, system
 from aichat_mcp.addresses import Address, load_addresses, register
 from aichat_mcp.delivery import notify
 from test_conversations import CALLERS, LINKS, ME, home  # noqa: F401  # 夹具
@@ -179,7 +179,7 @@ def test_mac_reports_real_paste_capabilities(repo: Path, monkeypatch: pytest.Mon
 
     desktop = Mac(repo.name)
     addr = Address("a", "前端", "codex", "sidebar", hwnd=12, title=desktop.open[12], auto_send=True, conversation=TARGET)
-    monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(adapter, "sys", SimpleNamespace(platform="darwin"))
     for target in (addr, replace(addr, app="antigravity"), replace(addr, app="claude", method="window")):
         for auto in (False, True):
             current = replace(target, auto_send=auto)
@@ -195,7 +195,7 @@ def test_mac_reports_real_paste_capabilities(repo: Path, monkeypatch: pytest.Mon
         alert, line = next(doctor._role(repo, "角色 1", missing, desktop))
         assert alert and "Mac 暂不能投递" in line
         assert all(term in told and term in line for term in ("侧栏", "独立弹窗", "本地会话编号"))
-    monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(adapter, "sys", SimpleNamespace(platform="win32"))
     assert "自动发送开" in chatbox.registered(addr)
 
 

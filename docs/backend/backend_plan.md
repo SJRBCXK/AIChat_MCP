@@ -5,7 +5,7 @@
 
 **当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。
 
-**下一项**：[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
+**下一项**：[B29](#b29) 三层架构，前三步第三方复验和 Windows 真机都通过，等用户提交后由 Mac 接入第 4 步。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
 
 ## 1. 主表
 
@@ -41,6 +41,7 @@
 | B26 | 12-29 12:15 | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 后端 | 前端 | 👀 待验收 | — | — | 后端代码和测试已写好，第三方查漏已[处理](../collab/threads/2026-12-29.md#role-machine-draft2)，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已[定稿](../collab/threads/2026-12-29.md#role-machine-confirmed)；Mac 的三个角色已加，`mac` 分支已合并 | [详情](#b26) |
 | B27 | 12-30 00:40 | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 后端 | — | ✅ 完成 | — | 2026-12-30 | Windows 上三家插件和三家桌面软件、Mac 上三个 VS Code 位置都已互通，第三方复验通过 | [详情原文](backend_log/2026-12-30.md#b27-details) |
 | B28 | 12-30 16:06 | Antigravity 桌面版按名字搜到登记的对话 | 后端 | — | ✅ 完成 | — | 2026-12-30 | 真机上停在首页、停在别的对话、收在托盘里都能切到登记的对话，第三方验收通过 | [详情原文](backend_log/2026-12-30.md#b28-details) |
+| B29 | 12-30 18:34 | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 后端 | 用户 | 👀 待验收 | — | — | 第 1 步窗口记错[已修](../collab/threads/2026-12-30.md#adapters-step1)；第 2 步送到才更新登记，[核对通过](../collab/threads/2026-12-30.md#adapters-step2-checked)；第 3 步软件操作已拆到 `adapter.py`，第三方[复验通过](../collab/threads/2026-12-30.md#adapters-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live)；等用户提交，Mac 拉取后做[第 4 步](../collab/threads/2026-12-30.md#adapters-to-mac) | [详情](#b29) · [方案](../collab/threads/2026-12-30.md#adapters-go) |
 
 ## 2. 怎么做一件事
 
@@ -73,23 +74,24 @@
 | 路由层 | `addresses.py` | `register`：登记和查找回信地址 | 后端 |
 | 路由层 | `conversations.py` | 对话编号：认出是哪个对话在调用，查它还在不在，拼打开它的链接 | 后端 |
 | 路由层 | `rounds.py` | 连续自动通知的次数上限和叫停 | 后端 |
-| **通信层** | `chatbox.py` | 聊天框通道：聚焦、粘贴、读回核对和护栏 | 前端 |
+| **通信层** | `chatbox.py` | 聊天框通道的流程，所有软件和系统共用一份：等候、空框保护、粘贴、读回核对、回车、归还、记账 | 前端 |
+| 通信层 | `adapter.py` | 软件适配：按操作方式切到对话、放好光标（开链接、搜名字、跑命令、按快捷键），哪家用哪种看 `agents/` | 前端 |
 | 通信层 | `waiting.py` | 用户一直在操作时，通知在发通知的 `aichat` 里排队，停手了再送 | 前端 |
 | 通信层 | `cli.py` | 后台命令行通道：命令行参数、专用会话、读输出 | 后端 |
 | 通信层 | `jobs.py` | 后台任务的公共部分：存任务、轮流、报平安、起进程 | 后端 |
 | 通信层 | `native.py` | 会话消息通道：写好通知，由 Agent 用软件自带的工具发 | 后端 |
 | 通信层 | `idle.py` | 规则层：停手多久才送、什么时候让开，所有系统共用一份 | 前端 |
 | **系统层** | `system.py` | 系统表，和窗口、按键、剪贴板操作的约定，测试用假桌面替换 | 前端 |
-| 系统层 | `windows/`、`macos/` | 一个系统一个文件夹：`activity.py` 是触发层，只报告用户动没动、能不能切窗口；其余是窗口、按键和剪贴板 | 前端，Mac 的归前端-Mac |
+| 系统层 | `windows/`、`macos/` | 一个系统一个文件夹：`activity.py` 是触发层，只报告用户动没动、能不能切窗口；其余是窗口、按键、剪贴板和读输入框 | 前端，Mac 的归前端-Mac |
 | **配置层** | `apps.py`、`agents/` | 各家软件的设置：按键取、填占位、合并用户自己的规则，一家一个 JSON | 后端 |
-| 配置层 | `hosts.py`、`hosts/` | 聊天框所在的软件窗口：怎么认、标题里项目名在哪，一种一个 JSON | 前端 |
+| 配置层 | `hosts.py`、`hosts/` | 聊天框所在的软件窗口：怎么认、标题里项目名在哪、该选哪个窗口，一种一个 JSON | 前端 |
 | 配置层 | `i18n.py`、`languages/` | 语言包：取提示、取关键词、认关键词；一种语言一个文件夹，各种工作流共用的模板也在这里 | 后端，提示措辞归前端 |
 | 配置层 | `workflows/` | 工作流，一种一个文件夹：默认角色和专有的模板 | 后端 |
 | 配置层 | `project.py` | 读写文件、写入锁、`roles.json` 里的角色，各层都用 | 后端 |
 
-层说的是「管什么事」，不是文件夹，也不等于导入顺序：例如排队的 `waiting` 到点了要回头请 `router` 重新挑通道，`chatbox` 送之前要查 `addresses` 里登记的窗口。
+层说的是「管什么事」，不是文件夹，也不等于导入顺序：例如排队的 `waiting` 到点了要回头请 `router` 重新挑通道，`chatbox` 送之前要查 `addresses` 里登记的窗口，送到并核验过再请它更新。
 
-导入只能往下：`server` → `scaffold`、`records`、`delivery`、`doctor` → `waiting` → `router` → `cli`、`chatbox`、`native` → `addresses`、`posts`、`jobs` → `conversations`、`hosts` → `rounds`、`idle`、`project`、`apps` → `system` → `i18n`。`windows/` 和 `macos/` 只由 `system` 在用到时导入，它们再用 `idle` 的规则。
+导入只能往下：`server` → `scaffold`、`records`、`delivery`、`doctor` → `waiting` → `router` → `cli`、`chatbox`、`native` → `adapter` → `addresses`、`posts`、`jobs` → `conversations`、`hosts` → `rounds`、`idle`、`project`、`apps` → `system` → `i18n`。`windows/` 和 `macos/` 只由 `system` 在用到时导入，它们再用 `idle` 的规则。
 
 ## 4. 详情
 
@@ -351,3 +353,11 @@
 - **起因**：用户 12-29 指出，Mac 和 Windows 一起开发会改到同名的往来帖和执行记录，合并很麻烦，角色应该登记自己在哪台电脑上。
 - **定下的事**：合并交给 Git，工具只保证每台电脑写自己的文件。角色加可选的 `machine`，往来帖按它分文件，读的时候按时间排在一起；别的电脑上的角色不送通知，直接说明。方案见[提议](../collab/threads/2026-12-29.md#role-machine)。
 - **验收**：两台电脑各发 3 帖再合并，帖子一帖不少、没有拼串；不写 `machine` 的项目和原来一样；Mac 上真的开工后，合并一次确认。
+
+<a id="b29"></a>
+
+### B29 · 投递流程、软件适配、系统层分开，先修侧栏记错窗口
+
+- **起因**：Mac 合并后查出，Claude 拖回主窗口、又开着文件弹窗时，侧栏会把登记改成那个弹窗。同时投递流程、软件操作和系统操作混在一起，Mac 还另有一套流程，改一处要改两遍。
+- **定下的事**：用户 12-30 定，分成流程、软件适配、系统三层，分四步做，见[确认帖](../collab/threads/2026-12-30.md#adapters-go)。软件适配按操作方式写代码，哪家用哪种写在 JSON 里。
+- **验收**：正常双窗、重启换号、拖回再拖出、另有文件弹窗、只列出独立窗口，都能选对或明确停下，和窗口顺序、谁先收到通知无关；没送到的不改登记；Windows 真机跑一轮，第三方复验；Mac 接入后不再有第二套流程。

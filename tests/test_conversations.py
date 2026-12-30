@@ -11,9 +11,10 @@ from mcp import Client
 from mcp.types import Implementation
 
 from aichat_mcp import apps, conversations, hosts, rounds, server, system
-from aichat_mcp.addresses import _save, load_addresses, register
+from aichat_mcp.addresses import _save, holder, load_addresses, locate, register, remember, seek
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
+from aichat_mcp.system import Window
 from test_apps import post  # noqa: F401  # 夹具
 from test_notify import FakeDesktop
 
@@ -216,12 +217,222 @@ def test_a_chat_moved_back_into_the_main_window_does_not_lock_it(repo: Path, des
             # 又拖了出来，主窗口的编号不变：侧栏回主窗口，Claude 去它自己的窗口
             desktop.open = {main: f"server.py - {repo.name} - Visual Studio Code", 41: title, 13: other}
             assert [send("后端", "前端"), send("前端", "第三方"), send("第三方", "后端")] == [main, main, 41], (main, order)
-            assert {a.name: a.hwnd for a in load_addresses(repo).values()} == {"后端": 41, "前端": main, "第三方": main}
+            assert {a.name: a.hwnd for a in load_addresses(repo).values()} == {"后端": 11, "前端": main, "第三方": main}  # 独立窗口每次按标题找
 
 
 def _shows(desktop: FakeDesktop, repo: Path, *windows: int) -> FakeDesktop:
     desktop.open = {hwnd: f"{hwnd}.py - {repo.name} - Visual Studio Code" for hwnd in windows}
     return desktop
+
+
+def test_window_selection_explains_the_candidate_or_conflict() -> None:
+    """只给宿主窗口列表和占用编号，区分原登记、重选、临时借用和无法确定的情况。"""
+    chat = Window(12, "写工具 - 项目 - Visual Studio Code")
+    file = Window(41, "笔记.md - 项目 - Visual Studio Code")
+    side = hosts.WindowTarget(
+        project="项目", host="vscode", hwnd=12, title=file.title, own_window=False,
+        titled=False, linked=True, switchable=True, can_focus=True,
+    )
+    lost = replace(side, hwnd=11)
+    own = replace(lost, own_window=True, titled=True, title=chat.title)
+    free = hosts.WindowClaims()
+    held = hosts.WindowClaims(held=frozenset({12}))
+    guess = hosts.WindowClaims(guessed=frozenset({12}))
+    why = hosts.WindowReason
+    for target, windows, claims, expected, reason in (
+        (side, (chat, file), guess, chat, why.REGISTERED),
+        (lost, (chat, file), guess, file, why.UNIQUE),
+        (lost, (chat,), guess, chat, why.UNIQUE),
+        (replace(lost, can_focus=False), (chat,), guess, None, why.GUESSED),
+        (side, (chat,), held, None, why.HELD),
+        (lost, (chat, file), free, None, why.AMBIGUOUS),
+        (lost, (), free, None, why.MISSING),
+        (own, (chat,), free, chat, why.BORROWED),
+        (own, (chat, file), free, chat, why.UNIQUE),
+        (own, (file,), free, file, why.WAKE),
+    ):
+        assert hosts.select_window(target, windows, claims) == hosts.WindowChoice(expected, reason), reason
+
+
+def test_a_guess_never_replaces_the_registered_main_window(repo: Path, desktop: FakeDesktop) -> None:
+    """Claude 登记成独立窗口，两个侧栏在主窗口：标题像独立窗口只是猜测，编号对得上才是真的占着。"""
+    chat, code, note = (f"{name} - {repo.name} - Visual Studio Code" for name in ("写工具", "a.py", "笔记.md"))
+    desktop.open = {11: chat, 12: code}
+    register(repo, "后端", "claude", window="11", method="window", caller=CALLERS["claude"], desktop=desktop)
+    for name, app in (("前端", "codex"), ("第三方", "antigravity")):
+        register(repo, name, app, window="12", caller=CALLERS[app], desktop=desktop)
+    saved = load_addresses(repo)
+
+    def found(role: str) -> int:
+        window, _ = seek(repo, saved[role], desktop)
+        return window.hwnd if window else 0
+
+    for case, windows, sidebar in (
+        ("正常两个窗口", {11: chat, 12: code}, 12),
+        ("拖回主窗口，另有文件弹窗", {12: chat, 41: note}, 12),
+        ("拖回主窗口，又看着别的文件", {12: code, 41: note}, 12),
+        ("只列出独立窗口", {11: chat}, 0),
+        ("独立窗口看着别的文件", {11: note}, 0),
+        ("重启后编号都变了", {21: chat, 22: code}, 22),
+        ("只剩主窗口，编号也变了", {31: chat}, 31),
+        ("编号都变了，主窗口有两个可能", {22: code, 41: note}, 0),
+    ):
+        for items in (list(windows.items()), list(windows.items())[::-1]):
+            desktop.open = dict(items)
+            assert (found("frontend"), found("reviewer")) == (sidebar, sidebar), case
+    # 自检也不能说只剩独立窗口时侧栏还找得到
+    desktop.open = {11: chat}
+    for role in ("frontend", "reviewer"):
+        with pytest.raises(ValueError, match="重新建联"):
+            locate(repo, saved[role], desktop)
+    assert load_addresses(repo) == saved
+
+
+def test_only_a_proven_window_is_remembered(repo: Path, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch) -> None:
+    """找窗口时只看不存；送到并核验过的才记下，不盖掉新的登记，不占别人的窗口，也不动别的字段。"""
+    chat, code = (f"{name} - {repo.name} - Visual Studio Code" for name in ("写工具", "a.py"))
+    desktop.open = {11: chat, 12: code}
+    register(repo, "后端", "claude", window="11", method="window", caller=CALLERS["claude"], desktop=desktop)
+    register(repo, "前端", "codex", window="12", caller=CALLERS["codex"], auto_send=True, desktop=desktop)
+    register(repo, "第三方", "antigravity", window="12", caller=CALLERS["antigravity"], desktop=desktop)
+    saved = load_addresses(repo)
+    own, side, other = saved["backend"], saved["frontend"], saved["reviewer"]
+    desktop.open = {21: chat, 22: code}
+    assert (locate(repo, side, desktop).hwnd, locate(repo, own, desktop).hwnd) == (22, 21) and load_addresses(repo) == saved
+    # 别人的独立窗口不能用，独立窗口也不能用侧栏所在的；侧栏之间可以共用
+    assert [holder(repo, *pair) for pair in ((side, 11), (side, 12), (side, 22), (own, 12), (own, 11))] == [own, None, None, side, None]
+
+    main = Window(22, code)
+    assert not remember(repo, own, Window(21, chat)) and not remember(repo, side, Window(12, "别的标题"))  # 独立窗口不记；没换编号不用记
+    assert not remember(repo, side, Window(11, chat)) and load_addresses(repo) == saved
+    assert remember(repo, side, main) and load_addresses(repo) == saved | {"frontend": replace(side, hwnd=22, title=code)}
+    # 拿着送之前的登记再来一次，或者期间关掉了自动回车、换了位置、取消了登记：都不覆盖
+    for changed in (replace(side, hwnd=22, title=code), replace(side, auto_send=False), replace(side, method="cli", hwnd=0)):
+        _save(repo, changed)
+        assert not remember(repo, side, main) and load_addresses(repo)["frontend"] == changed
+    # 标题是对话名的，留着登记时的名字，以后还要拿它核对
+    tab = replace(own, method="tab", hwnd=12)
+    _save(repo, tab)
+    assert remember(repo, tab, main) and load_addresses(repo)["backend"] == replace(tab, hwnd=22)
+
+    # 等写锁的时候才被别人占走的，也不记
+    from aichat_mcp import addresses
+
+    _save(repo, own)
+    lock = addresses.write_lock
+
+    def taken_meanwhile(folder: Path) -> object:
+        monkeypatch.setattr(addresses, "write_lock", lock)
+        _save(repo, replace(own, hwnd=22))
+        return lock(folder)
+
+    monkeypatch.setattr(addresses, "write_lock", taken_meanwhile)
+    assert not remember(repo, other, main) and load_addresses(repo)["reviewer"] == other
+
+
+def test_a_previous_delivery_can_remember_the_window_during_the_next(
+    repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """上一条通知刚放开桌面锁，下一条已选窗，上一条才把新编号和主窗口标题写回。"""
+    original = register(repo, "前端", "codex", window="12", caller=CALLERS["codex"], auto_send=True, desktop=desktop)
+    title = f"笔记.md - {repo.name} - Visual Studio Code"
+    desktop.open = {22: title}
+    save = desktop.save_clipboard
+
+    def previous_finishes() -> tuple[object, int]:
+        assert remember(repo, original, Window(22, title))
+        return save()
+
+    monkeypatch.setattr(desktop, "save_clipboard", previous_finishes)
+    assert "已发送" in notify(repo, "后端", "前端", post, "下一条", trigger="user", desktop=desktop)
+    assert desktop.front == 22 and len(desktop.sent) == 1 and desktop.clipboard == "用户复制的"
+    assert load_addresses(repo)["frontend"] == replace(original, hwnd=22, title=title)
+
+
+def test_a_sidebar_without_a_link_cannot_follow_a_new_registration_mid_paste(
+    repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """旧侧栏没有编号可开链接。已经选了 11，新登记指到另一扇 12，不能把它当成上一轮补记 11。"""
+    original = register(repo, "前端", "codex", method="sidebar", window="11", auto_send=True, desktop=desktop)
+    assert not original.switchable
+    save = desktop.save_clipboard
+
+    def relink() -> tuple[object, int]:
+        register(repo, "前端", "codex", method="sidebar", window="12", auto_send=True, desktop=desktop)
+        return save()
+
+    monkeypatch.setattr(desktop, "save_clipboard", relink)
+    with pytest.raises(ValueError, match="登记"):
+        notify(repo, "后端", "前端", post, "旧窗口不可用", trigger="user", desktop=desktop)
+    assert not desktop.sent and not desktop.box and desktop.clipboard == "用户复制的"
+    assert load_addresses(repo)["frontend"].hwnd == 12
+
+
+def test_a_restarted_sidebar_follows_only_a_proven_main_window(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811
+    """主窗显示 Claude，也可能是 Claude 的独立窗。让链接实际切换前台，不能靠枚举顺序判断。"""
+    own = register(repo, "后端", "claude", method="window", window="11", caller=CALLERS["claude"], desktop=desktop)
+    side = register(repo, "前端", "codex", window="12", caller=CALLERS["codex"], desktop=desktop)
+    windows = {31: own.title, 41: desktop.open[12], 13: desktop.open[13]}
+    checked: list[int] = []
+    desktop.check_privilege = checked.append  # type: ignore[method-assign]
+    send = partial(notify, repo, "后端", "前端", post, "核对主窗口", trigger="user", desktop=desktop)
+
+    def reset() -> None:
+        _save(repo, own)
+        _save(repo, side)
+        desktop.box = ""
+        desktop.actions.clear()
+        checked.clear()
+
+    for main in (31, 41):
+        for order in (list(windows.items()), list(reversed(windows.items()))):
+            reset()
+            desktop.open = dict(order)
+            starts: list[int] = []
+
+            def follow() -> None:
+                starts.append(desktop.front)
+                assert load_addresses(repo)["frontend"] == side
+                desktop.front = desktop.target = main
+
+            desktop.on_link = follow
+            assert "已粘贴" in send()
+            assert starts == ([31, 41] if main == 31 else [31])
+            assert desktop.actions.count("f1") == 1 and "切到13" not in desktop.actions
+            assert main in checked and desktop.front == main and not desktop.stray
+            assert desktop.box.startswith("[aichat:") and not desktop.sent
+            assert load_addresses(repo)["frontend"] == replace(side, hwnd=main, title=windows[main])
+
+    # 链接没反应、去了其他项目、前台刚被别人独占：不能运行聚焦命令，也不能写回候选编号。
+    for result in ("没反应", "其他项目", "被占用", "重试前换了项目"):
+        reset()
+        desktop.open = dict(windows)
+
+        def wrong() -> None:
+            if result == "其他项目":
+                desktop.front = 13
+            if result == "被占用":
+                _save(repo, replace(own, hwnd=31))
+                desktop.front = 31
+            if result == "重试前换了项目":
+                desktop.open[41] = windows[13]
+
+        desktop.on_link = wrong
+        with pytest.raises(ValueError):
+            send()
+        assert "f1" not in desktop.actions and desktop.box == "" and load_addresses(repo)["frontend"] == side
+        assert desktop.actions.count(f"打开{LINKS['codex']}") == (2 if result in ("没反应", "被占用") else 1)
+
+
+def test_same_title_cannot_redirect_to_another_exclusive_window(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811
+    """同项目的两个独立对话同名，不能跑到先枚举出来的另一个角色那里。"""
+    title = desktop.open[11]
+    desktop.open = {21: title, 11: title, 12: desktop.open[12]}
+    register(repo, "后端", "claude", method="window", window="11", caller=CALLERS["claude"], desktop=desktop)
+    register(repo, "前端", "codex", method="window", window="21", caller=CALLERS["codex"], desktop=desktop)
+    desktop.on_link = lambda: setattr(desktop, "front", 11)
+    assert "已粘贴" in notify(repo, "前端", "后端", post, "核对窗口", trigger="user", desktop=desktop)
+    assert desktop.front == 11 and desktop.box.startswith("[aichat:")
 
 
 def test_a_tab_shares_the_main_window(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811

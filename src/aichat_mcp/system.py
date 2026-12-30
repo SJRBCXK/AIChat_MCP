@@ -8,7 +8,9 @@ import sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib import import_module
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
+
+from aichat_mcp import i18n
 
 
 SYSTEMS = {"win32": "aichat_mcp.windows.desktop.Win32Desktop", "darwin": "aichat_mcp.macos.desktop.MacDesktop"}
@@ -16,6 +18,10 @@ SYSTEMS = {"win32": "aichat_mcp.windows.desktop.Win32Desktop", "darwin": "aichat
 
 class Interrupted(Exception):
     """投递途中检测到真人键鼠输入，用于中止本轮尝试并退让重试。"""
+
+
+class LostFocus(ValueError):
+    """前台已离开目标窗口，不能再往那里发键。"""
 
 
 class Busy(ValueError):
@@ -77,6 +83,19 @@ class UserInput(Protocol):
     def check(self) -> None:
         """每小步前调用：期间用户动过就抛 ``Interrupted``。"""
         ...
+
+
+class ClipboardLoan(Protocol):
+    """同一轮投递共用的剪贴板借用。操作方可以读写，但备份和归还只由流程负责。"""
+
+    @property
+    def changed(self) -> bool: ...
+
+    def check(self) -> None: ...
+
+    def put(self, text: str) -> None: ...
+
+    def take(self, user: UserInput) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -176,6 +195,36 @@ class Desktop(Protocol):
     def pause(self, seconds: float) -> None:
         """短暂等待界面响应或焦点落定。"""
         ...
+
+
+@runtime_checkable
+class InputReader(Protocol):
+    """可直接读控件的桌面。只返回本机核对用的文字；读不了或无法确认控件时抛错，不能当作空框。"""
+
+    def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str: ...
+
+
+def _check_focus(desktop: Desktop, user: UserInput, window: Window) -> None:
+    user.check()
+    if desktop.foreground() != window.hwnd:
+        raise LostFocus(i18n.tr("paste.lost_focus"))
+
+
+def press(desktop: Desktop, user: UserInput, window: Window, *names: str) -> None:
+    """每次发送按键前先确认用户没有接手，前台仍是预期窗口。"""
+    _check_focus(desktop, user, window)
+    desktop.keys(*names)
+
+
+def read_input(desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:
+    """读当前输入框。Windows 和原有假桌面仍走全选复制；控件读取一旦选定，失败也不再按键。"""
+    if isinstance(desktop, InputReader):
+        _check_focus(desktop, user, window)
+        return desktop.read_input(user, clipboard, window)
+
+    from aichat_mcp.windows.input import read_input as read_by_copy
+
+    return read_by_copy(desktop, user, clipboard, window)
 
 
 def current() -> Desktop | None:

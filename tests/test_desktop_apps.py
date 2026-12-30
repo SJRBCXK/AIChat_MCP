@@ -10,10 +10,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from aichat_mcp import chatbox, hosts, native, rounds
+from aichat_mcp import adapter, chatbox, hosts, native, rounds
 from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
+from aichat_mcp.system import ClipboardLoan, UserInput, Window
 from test_apps import fresh_settings, post  # noqa: F401  # 夹具
 from test_conversations import CALLERS, LINKS, ME, SAVED, desktop, home  # noqa: F401  # 夹具
 from test_notify import FakeDesktop
@@ -300,6 +301,32 @@ class SearchDesktop(FakeDesktop):
         self.actions.append("搜索:" + "+".join(names))
 
 
+def test_search_and_message_use_the_same_input_reader(repo: Path, post: str) -> None:  # noqa: F811
+    """能直接读控件时，搜索框、草稿检查和正文核验都不再全选复制，也不另借一次剪贴板。"""
+    reads: list[tuple[ClipboardLoan, bool, str]] = []
+
+    class Direct(SearchDesktop):
+        def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:
+            user.check()
+            assert window.hwnd == self.foreground() == 91
+            text = self.query if self.query is not None else self.box
+            reads.append((clipboard, self.query is not None, text))
+            return text
+
+    desktop = Direct(repo.name)
+    desktop.apps = {"antigravity": {91: "Target"}}
+    register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+    desktop.apps["antigravity"][91], desktop.chats = "Other", ["Target"]
+    assert "已发送" in notify(repo, "后端", "第三方", post, "核对读回", trigger="user", desktop=desktop)
+    assert len(desktop.sent) == 1 and desktop.clipboard == "用户复制的"
+    assert [(query, text) for _, query, text in reads] == [
+        (True, ""), (True, "Target"), (True, "Target"), (False, ""), (False, desktop.sent[0]),
+    ]
+    assert all(loan is reads[0][0] for loan, _, _ in reads)
+    assert not {"primary+a", "primary+c"}.intersection(desktop.raw_keys)
+    assert "搜索:primary+a" not in desktop.actions and "搜索:primary+c" not in desktop.actions
+
+
 def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
     repo: Path, post: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -312,7 +339,7 @@ def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
     desktop.apps["antigravity"][91] = title
     assert (mine().method, load_addresses(repo)["reviewer"].conversation) == ("desktop", "")
     for platform, told in (("darwin", "Mac 暂不能投递到这里"), ("win32", "重名")):  # 测试在三种系统上都跑，不能看本机是哪种
-        monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform=platform))
+        monkeypatch.setattr(adapter, "sys", SimpleNamespace(platform=platform))
         assert told in chatbox.registered(load_addresses(repo)["reviewer"])
     send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
     desktop.actions.clear()

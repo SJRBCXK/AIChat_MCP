@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from aichat_mcp import apps
+from aichat_mcp.system import Window
 
 FOLDER = Path(__file__).parent / "hosts"
 
@@ -108,6 +109,92 @@ def _project_heading(host: str, title: str, project: str) -> str | None:
 
 def _names(host: str, project: str) -> set[str]:
     return {project, *(project + suffix for suffix in setting(host, "title.after_project"))}
+
+
+@dataclass(frozen=True, kw_only=True)
+class WindowTarget:
+    """选窗所需的登记信息和操作能力。宿主不读取地址簿，也不需要对话编号。"""
+
+    project: str
+    host: str
+    hwnd: int
+    title: str
+    own_window: bool
+    titled: bool
+    linked: bool  # 能用链接打开指定对话
+    switchable: bool  # 能用链接或搜索切换对话
+    can_focus: bool  # 有命令能把光标放进自己的输入框
+
+    def matches(self, window: Window) -> bool:
+        """独立窗口和没有链接的具名位置按完整标题找，其余按项目找。"""
+        if self.own_window or self.titled and not self.linked:
+            return window.title == self.title
+        return shows(self.host, window.title, self.project)
+
+
+@dataclass(frozen=True)
+class WindowClaims:
+    """其他角色按登记编号占用的窗口，以及重启后仅凭标题推测的占用。"""
+
+    held: frozenset[int] = frozenset()
+    guessed: frozenset[int] = frozenset()
+
+
+class WindowReason(Enum):
+    """选中窗口的依据，或无法选定的原因。"""
+
+    REGISTERED = auto()  # 原登记仍可用
+    UNIQUE = auto()  # 原编号失效，只有一个匹配的候选
+    BORROWED = auto()  # 独立对话暂时回到了主窗口
+    WAKE = auto()  # 只供打开链接或搜索，仍需确认最终窗口
+    HELD = auto()
+    GUESSED = auto()
+    AMBIGUOUS = auto()
+    MISSING = auto()
+
+
+@dataclass(frozen=True)
+class WindowChoice:
+    """宿主只提供候选，实际收件窗口由投递流程核验。"""
+
+    window: Window | None
+    reason: WindowReason
+
+
+def select_window(target: WindowTarget, windows: tuple[Window, ...], claims: WindowClaims) -> WindowChoice:
+    """根据本次列出的宿主窗口选候选，不切换窗口，不更新登记。"""
+    current = next((w for w in windows if w.hwnd == target.hwnd), None)
+    if current and not target.own_window and current.hwnd in claims.held:
+        current = None  # 别人的独立窗口不能给侧栏用，只有标题像的不能推翻原登记
+    if current and target.matches(current):
+        return WindowChoice(current, WindowReason.REGISTERED)
+
+    here = [w for w in windows if shows(target.host, w.title, target.project)]
+    only_main = len(here) == 1 and here[0].hwnd not in claims.held
+    taken = claims.held | claims.guessed
+    if only_main and not target.own_window and target.linked and target.can_focus:
+        taken = claims.held  # 独立对话可能回到了主窗口，能聚焦自己侧栏时可放行标题推测
+
+    # 原编号还在但标题变了，不能凭另一个同名窗口更换登记。
+    matches = [] if current else [w for w in windows if target.matches(w)]
+    available = [w for w in matches if w.hwnd not in taken]
+    if len(available) == 1:
+        reason = WindowReason.BORROWED if only_main and target.own_window else WindowReason.UNIQUE
+        return WindowChoice(available[0], reason)
+
+    if target.switchable and (target.titled or not names_project(target.host)):
+        # 链接或搜索会切到对话所在的窗口，先到本项目的任一可用窗口。
+        matches = here
+        available = [w for w in here if target.own_window or w.hwnd not in taken]
+        if available:
+            return WindowChoice(current if current in available else available[0], WindowReason.WAKE)
+    if available:
+        return WindowChoice(None, WindowReason.AMBIGUOUS)
+    if not matches:
+        return WindowChoice(None, WindowReason.MISSING)
+    if any(w.hwnd in claims.held for w in matches):
+        return WindowChoice(None, WindowReason.HELD)
+    return WindowChoice(None, WindowReason.GUESSED)
 
 
 @dataclass(frozen=True, repr=False)
