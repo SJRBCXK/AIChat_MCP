@@ -52,8 +52,20 @@ class Address:
         return bool(self.place.get("titled"))
 
     @property
+    def search(self) -> dict[str, Any]:
+        """没有链接能切到这个对话时，怎么按名字搜：打开搜索框的组合键，和把窗口叫出来的链接。"""
+        return {} if self.conversation else self.place.get("search", {})
+
+    @property
+    def switchable(self) -> bool:
+        """现在显示着别的对话也没关系，能自己切过去。"""
+        return bool(self.conversation or self.search)
+
+    @property
     def link(self) -> str:
-        """切回这个对话的链接。云端的对话和本机的不是一种。"""
+        """切回这个对话的链接，云端的对话和本机的不是一种；要靠搜索的，只能把窗口叫出来。"""
+        if self.search:
+            return self.search["wake"]
         return conversations.link(self.place["linked"] if self.chat_url else self.place, self.conversation)
 
     @property
@@ -147,8 +159,8 @@ def register(
     else:
         conversation = conversations.current(app, address.place, caller, chat_name)
     shared = address.titled and not address.own_window
-    by_link = "open" in address.place and "command" not in address.place and not address.own_window
-    if by_link and not conversation:  # 没法用链接切回去，就不知道光标在哪
+    by_link = "open" in address.place and (shared or "command" not in address.place) and not address.own_window
+    if by_link and not conversation:  # 没法用链接切回去，就不知道显示的是哪个对话、光标在哪
         if caller and conversations.relayed(app, address.place, caller):
             _explain_relayed(address)
         if own:
@@ -196,7 +208,7 @@ def locate(repo: Path, address: Address, desktop: Desktop) -> Window:
         _save(repo, found)
     if window:
         return window
-    if address.titled and not address.own_window and not address.conversation:  # 切不过去，只能请用户自己切
+    if address.titled and not address.own_window and not address.switchable:  # 切不过去，只能请用户自己切
         raise ValueError(i18n.tr("register.switched", name=address.name, title=address.title, host=hosts.name(address.host)))
     raise ValueError(i18n.tr("register.lost", name=address.name, title=address.title))
 
@@ -205,17 +217,25 @@ def seek(repo: Path, address: Address, desktop: Desktop) -> tuple[Window | None,
     """只读定位目标窗口（不落盘）：返回 ``(命中的窗口或 None, 建议刷新后的地址对象)``。"""
     windows = desktop.windows(address.host)
     current = next((w for w in windows if w.hwnd == address.hwnd), None)
+    others = [item for item in load_addresses(repo).values() if item.id != address.id]
+    here = [w for w in windows if hosts.shows(address.host, w.title, repo.name)]
+    taken = _taken(others, address.own_window, windows)
+    only_main = len(here) == 1  # 独立窗口是从主窗口拖出来的，只剩一个就当它是主窗口，独立窗口的对话又回到了里面
+    if only_main and not address.own_window and address.conversation and address.place.get("command"):
+        taken = {}  # 能把光标放进自己侧栏的，不会贴进别人的聊天框
+    if current and not address.own_window and current.hwnd in taken:  # 建联时认错了，那是别人的独立窗口
+        current = None
     if current and _still_right(repo, address, current):
         return current, address
     if current is None:
-        others = [item for item in load_addresses(repo).values() if item.id != address.id]
-        taken = _taken(others, address.own_window, windows)
         again = [w for w in windows if w.hwnd not in taken and _still_right(repo, address, w)]
+        if len(again) == 1 and only_main and address.own_window:
+            return again[0], address  # 只是暂住在主窗口里，不能记成它自己的，否则再拖出来时，侧栏会被送进独立窗口
         if len(again) == 1:
             title = address.title if address.titled else again[0].title  # 对话名要留着核对，窗口现在可能显示着别的文件
             return again[0], replace(address, hwnd=again[0].hwnd, title=title)
-    if address.conversation and (address.titled or not hosts.names_project(address.host)):  # 链接会切到对话所在的窗口，先到这个项目的任一窗口就行
-        here = [w for w in windows if hosts.shows(address.host, w.title, repo.name)]
+    if address.switchable and (address.titled or not hosts.names_project(address.host)):  # 链接或搜索会切到对话所在的窗口，先到这个项目的任一窗口就行
+        here = [w for w in here if address.own_window or w.hwnd not in taken]
         if here:
             return current if current in here else here[0], address
     return None, address

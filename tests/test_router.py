@@ -139,11 +139,14 @@ def test_code_does_not_branch_on_place_names() -> None:
 def test_every_place_has_a_channel() -> None:
     for app in apps.names():
         for name, place in apps.setting(app, "places").items():
-            assert set(place) <= {"channel", "host", "own_window", "titled", "command", "then", "open", "leave", "made_in", "running", "linked"}, (app, name)
+            assert set(place) <= {"channel", "host", "own_window", "titled", "command", "then", "open", "leave", "made_in", "running", "linked",
+                                  "search"}, (app, name)
             assert place["channel"] in router.CHANNELS, (app, name)
             if linked := place.get("linked"):  # 云端的对话只能靠标题核对
                 assert set(linked) == {"url", "open", "find"} and place["titled"], (app, name)
                 assert all(linked[key].count("{{conversation}}") == 1 for key in ("url", "open")), (app, name)
+            if search := place.get("search"):  # 按名字搜到的，只能靠标题核对
+                assert set(search) == {"keys", "wake"} and place["titled"] and "open" not in place, (app, name)
             if running := place.get("running"):  # 不核对名字就会认错对话
                 assert set(running) == {"files", "id", "match"} and "{{chat}}" in running["match"].values(), (app, name)
             assert ("host" in place) == (router.CHANNELS[place["channel"]].send is chatbox.send), (app, name)  # 有宿主才要找窗口

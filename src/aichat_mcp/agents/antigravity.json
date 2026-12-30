@@ -14,7 +14,10 @@
       "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
       "open": "vscode://google.google-antigravity/open-conversation?cascadeId={{conversation}}"
     },
-    "desktop": {"channel": "chatbox", "host": "antigravity", "titled": true, "then": ["primary", "l"]},
+    "desktop": {
+      "channel": "chatbox", "host": "antigravity", "titled": true, "then": ["primary", "l"],
+      "search": {"keys": ["primary", "k"], "wake": "antigravity://open"}
+    },
     "cli": {"channel": "background"}
   },
   "cli": {

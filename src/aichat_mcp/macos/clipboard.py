@@ -212,7 +212,7 @@ class Clipboard:
             loan.restore_only = not matches
             return matches
 
-    def write_clipboard(self, text: str) -> int:
+    def write_clipboard(self, text: str, version: int | None = None) -> int:  # 版本由 _Loan 自己核对
         loan = self._loan
         raw = text.encode()
         if loan is None or loan.restore_only or len(raw) > _LIMIT:
@@ -221,7 +221,7 @@ class Clipboard:
             loan.replace(_board(), {_UTF8: raw})
             return loan.version
 
-    def restore_clipboard(self, saved: _Loan) -> None:
+    def restore_clipboard(self, saved: _Loan, version: int | None = None) -> None:  # 版本由 _Loan 自己核对
         if saved is not self._loan or self._loan is None:
             raise ValueError(i18n.tr("mac.clipboard_changed"))
         with ax.sample():

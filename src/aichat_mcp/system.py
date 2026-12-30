@@ -30,6 +30,14 @@ class Unkeepable(ValueError):
     """系统剪贴板包含无法无损备份或涉密的内容，已中止借用。"""
 
 
+class Emptied(ValueError):
+    """剪贴板已清空，新内容却没写全。原来的内容已经不在，按 ``version`` 认出剩下的这块板，照样要归还。"""
+
+    def __init__(self, message: str, version: int) -> None:
+        super().__init__(message)
+        self.version = version
+
+
 class UnconfirmedPaste(ValueError):
     """粘贴键已按下，无法再次确认收件会话。记作未回车且禁止重试。"""
 
@@ -149,12 +157,16 @@ class Desktop(Protocol):
         """把剪贴板里的内容备份到内存，返回 ``(备份, 备份时的版本号)``；没法原样归还的抛 ``ValueError`` 说明原因，不去动它。"""
         ...
 
-    def restore_clipboard(self, saved: Any) -> None:
-        """把备份放回去；放不进去时抛 ``ValueError``，可以拿同一份备份再试。"""
+    def restore_clipboard(self, saved: Any, version: int | None = None) -> None:
+        """把备份放回去；放不进去时抛 ``ValueError``，可以拿同一份备份再试。
+
+        给了 ``version`` 时，占住剪贴板以后再核对一次：对不上说明有了新内容，不动它，抛 ``ValueError``。
+        Mac 不看这个参数，用备份里自己记的版本核对。清空了却没写全的抛 ``Emptied``。
+        """
         ...
 
-    def write_clipboard(self, text: str) -> int:
-        """写入纯文本到剪贴板，返回写入后的剪贴板序列版本号。"""
+    def write_clipboard(self, text: str, version: int | None = None) -> int:
+        """写入纯文本到剪贴板，返回写入后的剪贴板序列版本号。``version`` 和 ``Emptied`` 同 ``restore_clipboard``。"""
         ...
 
     def clipboard_version(self) -> int:

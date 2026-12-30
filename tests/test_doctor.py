@@ -73,6 +73,7 @@ def test_it_shows_how_each_app_is_found(home: Path, desktop: FakeDesktop, monkey
     (line,) = app("claude")
     assert "~/.vscode/extensions/anthropic.claude-code-*/resources" in line and "插件 2.1.9-x64" in line
     assert "对话存在 ~/.claude/projects；" in line and "vscode://、claude:// 有软件接" in line
+    assert "vscode://、antigravity:// 有软件接" in app("antigravity")[0]  # 只用来叫出窗口的链接也查
     desktop.unknown_links = {"claude"}
     assert ["claude://" in line for line in app("claude")] == [False, True]
     # 环境变量指错了

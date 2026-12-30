@@ -168,7 +168,7 @@
 | 文件／目录 | 用途 | 兼容与安全约定 |
 | --- | --- | --- |
 | `seen-<id>.json` | 按角色 `id` 记录已看过的帖子稳定键（改显示名不丢记录） | 首次使用列出最近 10 帖，不按日期截断 |
-| `addresses.json` | 登记各角色的投递位置（`tab` / `window` / `sidebar` / `desktop` / `cli`）、窗口信息、对话编号（`conversation`，标签页、独立窗口与桌面软件靠链接切回并聚焦或托盘唤醒、重启后自动重连）、云端对话网址（`chat_url`，本机无会话文件、靠标题核对且不走会话消息）、`cli` 专用会话 ID 或同软件会话名 `chat_name` | 按角色 `id` 存储；读取时自动忽略不认识的字段，保证跨版本升级不报错 |
+| `addresses.json` | 登记各角色的投递位置（`tab` / `window` / `sidebar` / `desktop` / `cli`）、窗口信息、对话编号（`conversation`，标签页、独立窗口与桌面软件靠链接切回并聚焦或托盘唤醒、重启后自动重连；无链接的桌面软件如 Antigravity 桌面版按登记标题经搜索框切换并支持托盘唤醒）、云端对话网址（`chat_url`，本机无会话文件、靠标题核对且不走会话消息）、`cli` 专用会话 ID 或同软件会话名 `chat_name` | 按角色 `id` 存储；读取时自动忽略不认识的字段，保证跨版本升级不报错 |
 | `rounds.json` | 全项目自动通知计数、近期 200 条通知短编号（`[aichat:6位编号]`）与全局叫停时间戳 | `notify` 凭 `trigger` 核对编号归属，后台会话禁填 `user`；达 `auto_stop.limit`（默认 30）即停；`stop` 后旧编号永久作废 |
 | `cli/` | 后台命令行任务状态（`*.json`）、原始输出日志（`*.log`）与临时配置 | 全项目一次只跑一个后台任务、后续自动排队；仅保留最近 50 条任务与日志，高密度输出不污染仓库 |
 | `waiting/` | 用户持续操作超过 40 秒时转入当前 `aichat` 后台线程排队的桌面通知任务（`*.json`） | 按接收方各自按先后排队（与 `cli/` 互不阻塞），停手 5 秒即送，最长等 30 分钟；全屏／UAC 接着等，锁屏、叫停、发通知软件退出或对方已 `check` 看过即结束；结果在发通知方下次 `check` 汇报一次，不写进 `docs/progress.md` |
@@ -182,7 +182,7 @@
 
 各家软件适配、窗口宿主规则、协作关键词、提示与模板全部与 Python 代码解耦，按四层目录存放：
 
-- `src/aichat_mcp/agents/<软件>.json`（内置 `claude.json`、`codex.json`、`antigravity.json`）：各家软件的客户端标识列表（`client`，支持 `*` 通配）、对话编号与存储路径（`conversation`）、可登记位置与通道映射（`places`，含宿主、独占窗口标记 `own_window`、标题核对标记 `titled`、打开链接 `open`、先离开再切回链接 `leave`、来源限定 `made_in`、转发会话按名反查 `running`、云端对话网址规则 `linked` 与聚焦命令）、CLI 参数、临时配置、输出解析和同软件会话消息（`native`）配置；详见 [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)；
+- `src/aichat_mcp/agents/<软件>.json`（内置 `claude.json`、`codex.json`、`antigravity.json`）：各家软件的客户端标识列表（`client`，支持 `*` 通配）、对话编号与存储路径（`conversation`）、可登记位置与通道映射（`places`，含宿主、独占窗口标记 `own_window`、标题核对标记 `titled`、打开链接 `open`、无链接搜索切换 `search`（`keys`／`wake`）、先离开再切回链接 `leave`、来源限定 `made_in`、转发会话按名反查 `running`、云端对话网址规则 `linked` 与聚焦命令）、CLI 参数、临时配置、输出解析和同软件会话消息（`native`）配置；详见 [`src/aichat_mcp/agents/README.md`](../src/aichat_mcp/agents/README.md)；
 - `src/aichat_mcp/hosts/<宿主>.json`（内置 `vscode.json`、`chatgpt.json`、`claude.json`、`antigravity.json`）：聊天框所在窗口宿主的显示名、按平台窗口识别与可执行路径规则（`program`，同时用于启动进程链自动认来源）、macOS 应用包名（`apps.darwin`）、插件目录规则（`extensions`）、标题是否含项目名（`shows_project`）及当前标签／对话名提取规则；详见 [`src/aichat_mcp/hosts/README.md`](../src/aichat_mcp/hosts/README.md)；
 - `src/aichat_mcp/languages/<语言代码>/`（内置 `zh-CN/` 与 `en/`）：跨工作流共享的 `messages.json`、`words.json` 与通用文档底座 `template/`；
 - `src/aichat_mcp/workflows/<工作流>/`（当前内置 `software/`）：工作流专有的 `workflow.json`（含各语言默认角色名、文件夹、前缀）、`README.md` 及各语言专有模板（覆盖语言包同名文件）。

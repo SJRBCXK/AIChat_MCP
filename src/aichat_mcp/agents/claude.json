@@ -6,12 +6,12 @@
   },
   "places": {
     "tab": {
-      "channel": "chatbox", "host": "vscode", "titled": true,
+      "channel": "chatbox", "host": "vscode", "titled": true, "command": "Claude Code: Focus Input",
       "open": "vscode://anthropic.claude-code/open?session={{conversation}}",
       "made_in": {"env:CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
     },
     "window": {
-      "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true,
+      "channel": "chatbox", "host": "vscode", "own_window": true, "titled": true, "command": "Claude Code: Focus Input",
       "open": "vscode://anthropic.claude-code/open?session={{conversation}}",
       "made_in": {"env:CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}
     },

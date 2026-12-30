@@ -3,13 +3,15 @@
 import json
 import os
 import sys
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from aichat_mcp import hosts, native, rounds
-from aichat_mcp.addresses import load_addresses, register
+from aichat_mcp import chatbox, hosts, native, rounds
+from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
 from test_apps import fresh_settings, post  # noqa: F401  # 夹具
@@ -272,39 +274,204 @@ def test_a_chat_in_the_cloud_registers_with_its_own_address(repo: Path, desktop:
     assert chat(caller=IN_CLAUDE).chat_url == ""
 
 
-def test_antigravity_on_the_desktop_only_checks_the_title(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811
-    """它没有能切到旧对话的链接，标题又只有截短的对话名：换了对话就停下，窗口都不切。"""
-    title = "AIChat Tool Test Conversa..."
+class SearchDesktop(FakeDesktop):
+    """带搜索框的桌面软件：只有一行，粘贴会去掉换行；回车打开搜到的对话。"""
+
+    def __init__(self, project: str) -> None:
+        super().__init__(project)
+        self.query: str | None = None  # 搜索框里的字，没打开是 None
+        self.chats = ["AIChat Tool Test Conversa...", "别的对话"]  # 从上往下，搜到的第一个会被打开
+        self.search_works = True
+
+    def keys(self, *names: str) -> None:
+        if names == ("primary", "k") and self.search_works:
+            self.query = ""
+        elif self.query is None:
+            return super().keys(*names)
+        elif names == ("primary", "v"):
+            self.query += self.clipboard.replace("\n", "")
+        elif names == ("primary", "c") and self.query:
+            self.clipboard, self.version = self.query, self.version + 1
+        elif names == ("escape",):
+            self.query = None
+        elif names == ("enter",):
+            if found := next((chat for chat in self.chats if self.query in chat), None):
+                self.apps["antigravity"][self.front], self.query = found, None
+        self.actions.append("搜索:" + "+".join(names))
+
+
+def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
+    repo: Path, post: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """它没有能切到旧对话的链接，标题又只有截短的对话名：已经显示着就不搜，否则用搜索框切过去，标题对上才粘贴。"""
+    title, desktop = "AIChat Tool Test Conversa...", SearchDesktop(repo.name)
     desktop.apps, desktop.launchers = {"antigravity": {91: "Antigravity"}}, ["language_server.exe", "Antigravity.exe"]
     mine = partial(register, repo, "第三方", "antigravity", caller=CALLERS["antigravity"], auto_send=True, desktop=desktop)
-    with pytest.raises(ValueError, match="请用户打开"):  # 停在首页
+    with pytest.raises(ValueError, match="请用户打开"):  # 停在首页，不知道要登记哪个对话
         mine()
     desktop.apps["antigravity"][91] = title
     assert (mine().method, load_addresses(repo)["reviewer"].conversation) == ("desktop", "")
+    for platform, told in (("darwin", "Mac 暂不能投递到这里"), ("win32", "重名")):  # 测试在三种系统上都跑，不能看本机是哪种
+        monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform=platform))
+        assert told in chatbox.registered(load_addresses(repo)["reviewer"])
     send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
     desktop.actions.clear()
     assert "已发送" in send() and desktop.actions[:3] == ["等空闲5", "切到91", "ctrl+l"]
     assert desktop.raw_keys[0] == "primary+l"  # Mac 上要按 Command
-    for windows in ({91: "别的对话"}, {92: "别的对话"}, {}):
-        desktop.apps["antigravity"] = dict(windows)
+
+    def comes_out() -> None:
+        desktop.apps["antigravity"] = {94: "Antigravity"}
+        desktop.front = desktop.target = 94
+
+    # 停在别的对话、停在首页、重启后换了编号、收在托盘里：都能自己切过去
+    desktop.on_link = comes_out
+    for windows, front in (({91: "别的对话"}, 91), ({91: "Antigravity"}, 91), ({92: "别的对话"}, 92), ({}, 94)):
+        desktop.apps["antigravity"], desktop.clipboard = dict(windows), "用户复制的"
         desktop.actions.clear()
-        with pytest.raises(ValueError, match="请用户切回「AIChat Tool Test Conversa...」"):
-            send()
-        assert desktop.actions == []
-    # 重启后编号变了，对话还开着
+        sent = len(desktop.sent)
+        assert "已发送" in send() and len(desktop.sent) == sent + 1 and desktop.apps["antigravity"][front] == title, windows
+        assert ("打开antigravity://open" in desktop.actions) == (not windows) and "搜索:primary+k" in desktop.actions
+        assert desktop.clipboard == "用户复制的" and desktop.query is None
+    # 重启后编号变了，对话还开着：不用搜
     desktop.apps["antigravity"] = {93: title}
-    assert "已发送" in send() and load_addresses(repo)["reviewer"].hwnd == 93
-    # 切过去的时候才换掉的
+    desktop.actions.clear()
+    assert "已发送" in send() and load_addresses(repo)["reviewer"].hwnd == 93 and not any("搜索" in a for a in desktop.actions)
+
+    # 搜不到、搜到了别的：停下，不粘贴通知
+    sent = len(desktop.sent)
+    for chats in ([], ["AIChat Tool Test Conversa 另一个"]):
+        desktop.chats, desktop.apps["antigravity"], desktop.query = chats, {93: "别的对话"}, None
+        with pytest.raises(ValueError, match="搜索后未切到第三方登记的对话「AIChat Tool Test Conversa...」，未粘贴通知"):
+            send()
+        assert desktop.box == "" and len(desktop.sent) == sent and desktop.clipboard == "用户复制的"
+        # 没搜到的要把搜索框关掉：一直开着的话，下次再按也拿不回光标；已经打开了别的对话就不按，免得打断它
+        assert desktop.query is None and ("搜索:escape" in desktop.actions) == (not chats) and "escape" not in desktop.actions
+        desktop.actions.clear()
+    # 搜索框没打开，名字贴进了当前对话的输入框：清掉，绝不回车；框里有草稿的，一个字不动
+    desktop.search_works, desktop.query = False, None
+    for draft in ("", "写了一半"):
+        desktop.apps["antigravity"], desktop.box = {93: "别的对话"}, draft
+        desktop.actions.clear()
+        with pytest.raises(ValueError, match="未能确认.*未粘贴通知"):
+            send()
+        assert desktop.box == draft and len(desktop.sent) == sent and "enter" not in desktop.actions, draft
+        assert desktop.clipboard == "用户复制的"
+
+    # 粘贴前用户换掉了对话
+    desktop.search_works, desktop.box, desktop.apps["antigravity"] = True, "", {93: title}
     switch = desktop.activate
 
     def changed(hwnd: int) -> None:
         switch(hwnd)
-        desktop.apps["antigravity"][hwnd] = "乙对话"
+        desktop.chats, desktop.apps["antigravity"][hwnd] = ["乙对话"], "乙对话"
 
     desktop.activate = changed  # type: ignore[method-assign]
-    with pytest.raises(ValueError, match="切到了「乙对话」"):
+    with pytest.raises(ValueError, match="搜索后未切到"):
         send()
     assert desktop.box == ""
+
+
+def test_searching_never_leaks_or_sends_the_wrong_text(repo: Path, post: str) -> None:  # noqa: F811
+    """搜索框没拿到光标、聊天框又读得慢：贴进去的只能是对话名，清得掉就清掉；绝不回车，也不丢用户新复制的。"""
+    title, desktop = "AIChat Tool Test Conversa...", SearchDesktop(repo.name)
+    desktop.apps, desktop.launchers = {"antigravity": {91: title}}, ["Antigravity.exe"]
+    register(repo, "第三方", "antigravity", caller=CALLERS["antigravity"], auto_send=True, desktop=desktop)
+    send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
+
+    def fails(message: str, **state: object) -> None:
+        desktop.apps["antigravity"], desktop.box, desktop.clipboard, desktop.query = {91: "别的对话"}, "", "用户复制的", None
+        desktop.late = desktop.pending = desktop.copy_at = desktop.pauses = 0
+        vars(desktop).update(state)
+        desktop.actions.clear()
+        with pytest.raises(ValueError, match=message):
+            send()
+        desktop.pause(10)  # 晚到的粘贴这时才读剪贴板
+        assert desktop.sent == [] and "enter" not in desktop.actions, state
+
+    for late in (0, 1.5, 2.0, 3.0, 7):
+        fails("未粘贴通知", search_works=False, late=late)
+        assert "用户复制的" not in desktop.box and desktop.clipboard == "用户复制的", (late, desktop.box)
+        assert desktop.box == "" or late == 7, late  # 太慢的清不掉，提示里请用户看一眼
+    # 清理前后别的程序复制了新内容：留着新的
+    kept = 0
+    for copy_at in range(3, 18):
+        fails("未粘贴通知|打断", search_works=False, copy_at=copy_at, before_copy="")
+        if desktop.before_copy and not desktop.before_copy.endswith("c"):  # 我们自己刚按过复制的那一瞬间，分不出是谁复制的
+            assert desktop.clipboard == "用户中途复制的", (copy_at, desktop.before_copy)
+            kept += 1
+    assert kept >= 4  # 开框前、贴名字后、核对前、清理后
+    # 贴了名字以后，任何时候失焦、用户动了键鼠：不再按键，不重贴，等它读完剪贴板才还
+    for late, steal, interrupt in [(2.0, n, 0) for n in range(3, 22)] + [(late, 0, n) for late in (2.0, 5.0) for n in range(1, 22)]:
+        desktop.front, desktop.interrupt_at = 13, {desktop.checks + interrupt} if interrupt else set()
+        fails("未粘贴通知|焦点", search_works=False, late=late, steal_at=steal)
+        state = late, steal, interrupt
+        assert late == 5 or "用户复制的" not in desktop.box, (state, desktop.box)  # 比等的还慢就没办法了
+        assert desktop.clipboard == "用户复制的" and sum(a.startswith("ctrl+v「AIChat Tool") for a in desktop.actions) <= 1, state
+    desktop.interrupt_at, desktop.search_works = set(), True
+
+    def once(chats: list[str]) -> None:
+        """搜索框能打开的时候走一遍，成不成都行。"""
+        desktop.apps["antigravity"], desktop.box, desktop.query, desktop.chats = {91: "别的对话"}, "", None, chats
+        desktop.late = desktop.pending = desktop.pauses = desktop.steal_at = 0
+        desktop.actions.clear()
+        desktop.sent.clear()
+        try:
+            send()
+        except ValueError:
+            pass
+
+    # 搜索框打开了，搜索途中被打断：也只贴一次名字
+    for chats in ([title], []):
+        for n in range(1, 40):
+            desktop.interrupt_at = {desktop.checks + n}
+            once(chats)
+            assert desktop.actions.count("搜索:primary+v") <= 1 and len(desktop.sent) <= 1, (chats, n)
+    desktop.interrupt_at = set()
+    # 软件自己换了对话，窗口还是那个：不管在哪一刻，都不能动新对话里的草稿，也不能按回车、Esc
+    pause, switched = desktop.pause, "自己切走的"
+
+    def switches() -> None:
+        desktop.apps["antigravity"][91], desktop.query, desktop.box = switched, None, "DRAFT"
+
+    def at_pause(n: int) -> None:
+        def paused(seconds: float) -> None:
+            pause(seconds)
+            if desktop.pauses == n:
+                switches()
+
+        desktop.pause = paused  # type: ignore[method-assign]
+
+    def at_write(n: int) -> None:  # 等别的程序让出剪贴板的时候
+        writes = iter(range(1, 99))
+        desktop.on_write = lambda: switches() if next(writes) == n else None
+
+    for chats in ([title], []):
+        for when, moments in ((at_pause, range(2, 45)), (at_write, range(1, 4))):
+            for n in moments:
+                when(n)
+                once(chats)
+                state = chats, when.__name__, n
+                assert not any("DRAFT" in text for text in desktop.sent) and "escape" not in desktop.actions, state
+                assert desktop.apps["antigravity"][91] != switched or desktop.box == "DRAFT", (state, desktop.box)
+            desktop.pause, desktop.on_write = pause, lambda: None  # type: ignore[method-assign]
+    desktop.sent.clear()
+    # 名字只有省略号，没东西可搜：一个键都不按
+    _save(repo, replace(load_addresses(repo)["reviewer"], title="..."))
+    fails("未粘贴通知", search_works=True)
+    assert not any("ctrl" in a or "搜索" in a for a in desktop.actions)
+    # 搜到了别的对话，那边的草稿正好是这个名字：不能按 Esc，免得打断它
+    _save(repo, replace(load_addresses(repo)["reviewer"], title="Target"))
+    desktop.chats = ["Target-other"]
+    opened = desktop.keys
+
+    def with_draft(*names: str) -> None:
+        opened(*names)
+        if names == ("enter",):
+            desktop.box = "Target"
+
+    desktop.keys = with_draft  # type: ignore[method-assign]
+    fails("未粘贴通知", search_works=True)
+    assert desktop.box == "Target" and not any("escape" in a for a in desktop.actions)
 
 
 def test_places_in_other_apps_do_not_mix(repo: Path, desktop: FakeDesktop) -> None:  # noqa: F811
