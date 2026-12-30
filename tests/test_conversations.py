@@ -10,7 +10,7 @@ import pytest
 from mcp import Client
 from mcp.types import Implementation
 
-from aichat_mcp import apps, conversations, hosts, rounds, server, system
+from aichat_mcp import adapter, addresses, apps, conversations, hosts, rounds, server, system
 from aichat_mcp.addresses import _save, holder, load_addresses, locate, register, remember, seek
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
@@ -50,6 +50,40 @@ def home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPat
 @pytest.fixture
 def desktop(repo: Path) -> FakeDesktop:
     return FakeDesktop(repo.name)
+
+
+def test_target_checks_all_claims_after_enumerating_windows(repo: Path, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch) -> None:
+    """窗口枚举期间重新建联；旧登记也可能恰好让侧栏和独占角色指向同一编号。"""
+    own = register(repo, "后端", "claude", method="window", window="11", caller=CALLERS["claude"], desktop=desktop)
+    side = register(repo, "前端", "codex", method="sidebar", window="12", caller=CALLERS["codex"], desktop=desktop)
+    other = replace(own, id="reviewer", name="第三方", hwnd=22)
+    desktop.open = {22: own.title}
+    windows = desktop.windows
+
+    def rebind(host: str) -> list[Window]:
+        result = windows(host)
+        _save(repo, other)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(desktop, "windows", rebind)
+        assert adapter.target_window(repo, desktop, side, 22) is None
+
+    _save(repo, replace(side, hwnd=22))
+    assert holder(repo, own, 22) == other
+    snapshots = []
+
+    def read(path: Path):
+        snapshots.append(path)
+        return load_addresses(path)
+
+    monkeypatch.setattr(addresses, "load_addresses", read)
+    assert adapter.target_window(repo, desktop, own, 22) is None
+    assert snapshots == [repo]
+    snapshots.clear()
+    desktop.open[12] = side.title
+    assert adapter.target_window(repo, desktop, side, 12) == Window(12, side.title)
+    assert snapshots == [repo]
 
 
 def test_each_app_tells_which_conversation_is_calling(home: Path) -> None:

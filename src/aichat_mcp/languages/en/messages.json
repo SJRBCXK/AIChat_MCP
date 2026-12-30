@@ -122,6 +122,7 @@
   "list.rows": "; ",
   "list.separator": ", ",
   "mac.accessibility": "The app did not expose enough accessibility information to verify the chat input",
+  "mac.accessibility_restore": "Could not confirm that the temporary accessibility request was withdrawn. Check the app's state.",
   "mac.after_paste": "Paste was pressed, but Enter was withheld. {reason}. Check the conversation and input box before sending. Do not notify again",
   "mac.clipboard": "Cannot safely use the clipboard. Save its contents before trying again. The clipboard can be empty or hold one item. Supported items include plain text, specific RTF, HTML or Chromium format combinations (up to 1 MiB per format), and images in com.microsoft.bmp format alone (up to 64 MiB)",
   "mac.clipboard_changed": "The clipboard changed. Writing stopped to preserve the latest contents",

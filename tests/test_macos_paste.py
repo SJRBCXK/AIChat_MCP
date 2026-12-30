@@ -14,6 +14,18 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="需要 macOS �
 TARGET = "11111111-1111-4111-8111-111111111111"
 
 
+def test_missing_editor_value_is_not_an_empty_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from aichat_mcp.macos import webview
+
+    monkeypatch.setattr(webview.ax, "window", lambda *args: ("根", "窗口"))
+    editor = webview.Editor(Mock(return_value=None), Window(7, "项目"), Address("x", "前端", "codex", "sidebar"), Mock(), {})
+    monkeypatch.setattr(editor, "check", lambda: None)
+    with pytest.raises(ValueError):
+        editor.contains("通知")
+
+
 def test_guard_allows_tab_changes_only_in_the_same_sidebar_project(monkeypatch: pytest.MonkeyPatch) -> None:
     from unittest.mock import Mock
 

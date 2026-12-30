@@ -108,7 +108,14 @@ def _deliver(repo: Path, desktop: Desktop, original: Address, text: str, wait: f
             window = None if put_away(desktop, address) else addresses.locate(repo, address, desktop)
             if window:
                 desktop.check_privilege(window.hwnd)
-            if isinstance(desktop, _VerifiedPaste):
+            if isinstance(desktop, adapter.GuardedDesktop):
+                if not window:
+                    raise ValueError(i18n.tr("mac.unsupported"))
+                try:
+                    clipboard = desktop.guarded_input(repo, address, window, user, text)
+                except Interrupted:  # 刚等到空闲、还没借用时用户又接手了
+                    continue
+            elif isinstance(desktop, _VerifiedPaste):
                 if not window:
                     raise ValueError(i18n.tr("mac.unsupported"))
                 try:
@@ -126,30 +133,42 @@ def _deliver(repo: Path, desktop: Desktop, original: Address, text: str, wait: f
                 if not seen and not entered:
                     raise _NotSeen(result)
                 return _Delivery(entered, result)  # 旧接口不提供最终窗口，不能据此刷新登记
-            # 每一轮都在用户停手后才读剪贴板：等待期间用户可能复制了新内容
-            clipboard = _BorrowedClipboard(desktop)
+            else:
+                # 每一轮都在用户停手后才读剪贴板：等待期间用户可能复制了新内容
+                clipboard = _BorrowedClipboard(desktop)
             try:
                 current = _paste(desktop, user, clipboard, address, window, text, repo=repo)
                 delivery = _check_and_send(desktop, user, clipboard, address, current, text, repo=repo)
             except Interrupted:  # 只会来自粘贴之前
-                if not clipboard.give_back():  # 再来一轮，会把剪贴板里剩的当成用户的
-                    raise ValueError(i18n.tr("paste.not_given_back", result=i18n.tr("paste.interrupted"))) from None
+                if warning := _give_back(clipboard, i18n.tr("paste.interrupted")):
+                    raise ValueError(warning) from None
             except ValueError as error:
-                if clipboard.give_back():
+                if not (warning := _give_back(clipboard, str(error))):
                     raise
                 kind = type(error) if isinstance(error, (_NotSeen, UnconfirmedPaste)) else ValueError  # 剪贴板里剩的是我们的，不能再来一次
-                raise kind(i18n.tr("paste.not_given_back", result=error)) from error
+                raise kind(warning) from error
             except BaseException:
                 clipboard.give_back()
                 raise
             else:
-                if not clipboard.give_back():
-                    return replace(delivery, message=i18n.tr("paste.not_given_back", result=delivery.message))
+                if warning := _give_back(clipboard, delivery.message):
+                    return replace(delivery, message=warning)
                 return delivery
 
 
+def _give_back(clipboard: _BorrowedClipboard | adapter.GuardedInput, result: str) -> str:
+    """归还失败或控件清理失败时补充说明，保留已经发生的投递结果。"""
+    restored = clipboard.give_back()
+    cleanup = clipboard.cleanup_warning if isinstance(clipboard, adapter.GuardedInput) else ""
+    if restored and not cleanup:
+        return ""
+    if not restored:
+        result = i18n.tr("paste.not_given_back", result=result)
+    return f"{result} {cleanup}" if cleanup else result
+
+
 def _paste(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window | None, text: str, *, repo: Path,
+    desktop: Desktop, user: UserInput, clipboard: system.ClipboardLoan, address: Address, window: Window | None, text: str, *, repo: Path,
 ) -> Window:
     """粘贴进输入框，返回粘贴到的窗口：打开对话时可能会换到另一个窗口。"""
     window = adapter.prepare(
@@ -164,14 +183,21 @@ def _paste(
         raise InUse(i18n.tr("paste.in_use", name=address.name))
     clipboard.put(text)
     adapter.confirm_title(desktop, address, window)  # 读输入框、等剪贴板的时候也可能换了对话
-    if adapter.target_window(repo, desktop, address, window.hwnd) is None:
-        raise ValueError(i18n.tr("paste.address_changed", name=address.name))
-    system.press(desktop, user, window, "primary", "v")
+
+    def confirm() -> None:
+        if adapter.target_window(repo, desktop, address, window.hwnd) is None:
+            raise ValueError(i18n.tr("paste.address_changed", name=address.name))
+
+    if isinstance(clipboard, adapter.GuardedInput):
+        clipboard.press("primary", "v", before=confirm)
+    else:
+        confirm()
+        system.press(desktop, user, window, "primary", "v")
     return window
 
 
 def _wait_for(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window, text: str, arrived: Callable[[str], bool]
+    desktop: Desktop, user: UserInput, clipboard: system.ClipboardLoan, window: Window, text: str, arrived: Callable[[str], bool]
 ) -> str:
     """粘贴 ``text`` 以后多读几轮，返回读到的；一直没到就再等一会儿，返回空的。
 
@@ -179,8 +205,9 @@ def _wait_for(
     用户动了、焦点丢了也一样：马上不再按键，等一会儿才让调用方去还剪贴板。
     """
     try:
-        for _ in range(CHECKS):
-            desktop.pause(0.5)  # 等对方读完剪贴板
+        checks, interval = (10, 0.25) if isinstance(clipboard, adapter.GuardedInput) else (CHECKS, 0.5)
+        for _ in range(checks):
+            desktop.pause(interval)  # 等对方读完剪贴板
             found = system.read_input(desktop, user, clipboard, window).replace("\r\n", "\n")  # 各家只有换行写法不同
             if arrived(found):
                 return found
@@ -189,12 +216,16 @@ def _wait_for(
     except (Interrupted, LostFocus):
         desktop.pause(LINGER)
         raise
+    except (ValueError, OSError):
+        if isinstance(clipboard, adapter.GuardedInput):
+            desktop.pause(LINGER)
+        raise
     desktop.pause(LINGER)
     return ""
 
 
 def _check_and_send(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window, text: str, *, repo: Path,
+    desktop: Desktop, user: UserInput, clipboard: system.ClipboardLoan, address: Address, window: Window, text: str, *, repo: Path,
 ) -> _Delivery:
     """粘贴后执行本机读回核对，并在开启 ``auto_send`` 且内容严格一致时回车发送；本阶段不再向外抛出 ``Interrupted``。"""
     pasted = i18n.tr("paste.pasted", name=address.name)
@@ -207,17 +238,33 @@ def _check_and_send(
             return _Delivery(False, i18n.tr("paste.not_empty", pasted=pasted, advice=advice))
         verified = adapter.target_window(repo, desktop, address, window.hwnd)
         if not verified or user.interrupted or desktop.foreground() != window.hwnd:
+            if isinstance(clipboard, adapter.GuardedInput):
+                raise clipboard.unconfirmed()
             return _Delivery(False, i18n.tr("paste.result", pasted=pasted, advice=advice))
         if not address.auto_send:
             return _Delivery(False, i18n.tr("paste.result", pasted=pasted, advice=advice), verified)
-    except (Interrupted, LostFocus):
+    except (Interrupted, LostFocus) as error:
+        if isinstance(clipboard, adapter.GuardedInput):
+            raise clipboard.unconfirmed() from error
         return _Delivery(False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice))
-    except _NotSeen:
+    except (_NotSeen, UnconfirmedPaste):
         raise
     except (ValueError, OSError) as error:  # 剪贴板或登记读不了；已经粘贴过，照样要记账，不能当成没送
         raise _NotSeen(i18n.tr("paste.not_found", name=address.name)) from error
+
+    def confirm() -> None:
+        nonlocal verified
+        verified = adapter.target_window(repo, desktop, address, window.hwnd)
+        if not verified:
+            raise ValueError(i18n.tr("paste.address_changed", name=address.name))
+
     try:
-        system.press(desktop, user, window, "enter")
+        if isinstance(clipboard, adapter.GuardedInput):
+            clipboard.press("enter", before=confirm)
+        else:
+            system.press(desktop, user, window, "enter")
+    except UnconfirmedPaste:
+        raise
     except (Interrupted, LostFocus):
         return _Delivery(False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice))
     except ValueError as error:  # 按键可能已经生效，接口才报错

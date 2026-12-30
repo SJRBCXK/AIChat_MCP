@@ -122,6 +122,7 @@
   "list.rows": "；",
   "list.separator": "、",
   "mac.accessibility": "宿主没有提供完整的辅助功能控件，无法核对聊天输入框",
+  "mac.accessibility_restore": "未能确认临时辅助功能请求已撤回，请检查应用状态",
   "mac.after_paste": "已按粘贴键，未回车。{reason}。请先核对会话和输入框，不要直接发送或重复通知",
   "mac.clipboard": "无法安全使用剪贴板。请先保存原内容再试。剪贴板可为空，或只放一项。支持纯文本、特定的 RTF、HTML 或 Chromium 格式组合（每种格式上限 1 MiB），也支持仅含 com.microsoft.bmp 格式的图片（上限 64 MiB）",
   "mac.clipboard_changed": "剪贴板已变化，已停止写入，保留最新内容",

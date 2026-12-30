@@ -3,7 +3,9 @@
 import struct
 import sys
 from collections.abc import Iterator
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +13,7 @@ import pytest
 if sys.platform != "darwin":
     pytest.skip("需要 AppKit", allow_module_level=True)
 
-from aichat_mcp import i18n, system
+from aichat_mcp import adapter, addresses, chatbox, i18n, system
 from aichat_mcp.addresses import Address
 from aichat_mcp.macos import ax, clipboard, desktop
 from test_notify import FakeDesktop
@@ -23,6 +25,7 @@ RICH = {PLAIN: b"test", WIDE: "test".encode("utf-16"), "public.rtf": br"{\rtf1\a
 LINK = "codex://threads/11111111-1111-4111-8111-111111111111"
 HTML = {PLAIN: LINK.encode(), "public.utf16-plain-text": LINK.encode("utf-16-le"),
         "public.plain-text": LINK.encode(), "public.html": b"<p>\x00\xff</p>"}
+HTML_PAIR = {PLAIN: LINK.encode(), "public.html": HTML["public.html"]}
 PLAIN_TRIO = {key: value for key, value in HTML.items() if key != "public.html"}
 CHROMIUM = {PLAIN: LINK.encode(), "org.chromium.internal.source-rfh-token": b"\0x\0",
             "org.chromium.source-url": b"https://example.invalid/"}
@@ -75,6 +78,253 @@ def sidebar(board: int, monkeypatch: pytest.MonkeyPatch):
     return desk, editor, actions, deliver
 
 
+@pytest.fixture
+def delivery(repo: Path, board: int, sidebar, monkeypatch: pytest.MonkeyPatch):
+    """走公共投递入口，原生剪贴板仅连接独立临时板。窗口、控件和按键全用替身。"""
+    desk, editor, actions, _ = sidebar
+    user = editor.user
+    user.open = {31: f"main.py — {repo.name}", 41: f"会话 — {repo.name}"}
+    editor.contains = lambda text: user.box == text
+    log: list[bool] = []
+
+    def bind(app: str, *, auto: bool = True) -> Address:
+        popup = app == "claude"
+        ident, name = {"claude": ("backend", "后端"), "codex": ("frontend", "前端"), "antigravity": ("reviewer", "第三方")}[app]
+        address = Address(ident, name, app, "window" if popup else "sidebar", 11 if popup else 12,
+                          user.open[41 if popup else 31], auto_send=auto, conversation=LINK.split("/")[-1])
+        addresses._save(repo, address)
+        return address
+
+    def make_editor(attr, window, address, watcher, spec, project):
+        assert project == repo.name and watcher is user
+        editor.window, editor.address, editor.spec = window, address, spec
+        return editor
+
+    def copy(before, press):
+        before()
+        actions.append("复制")
+        _put(board, CHROMIUM if editor.address.app == "codex" else {PLAIN: LINK.split("/")[-1].encode()})
+
+    def press(hwnd, *keys, before):
+        assert hwnd == user.front == editor.window.hwnd
+        before()
+        actions.append(keys[-1])
+        if keys == ("primary", "v"):
+            assert not user.box and desk.read_clipboard()[0] == "通知"
+            user.box = "通知"
+        else:
+            assert keys == ("enter",) and user.box == "通知"
+
+    def send(address, *, original=RICH):
+        def record(*, auto):
+            assert desk._loan is None
+            log.append(auto)
+
+        user.box = ""
+        log.clear()
+        actions.clear()
+        user.actions.clear()
+        _put(board, original)
+        return chatbox.send(repo, address, "模拟", "通知", desktop=desk, record=record)
+
+    editor.copy_link = copy
+    monkeypatch.setattr("aichat_mcp.conversations.exists", lambda *args: True)
+    monkeypatch.setattr(desktop, "Editor", make_editor)
+    for method in ("windows", "check_privilege", "exclusive", "activate", "open_link", "foreground"):
+        monkeypatch.setattr(desk, method, getattr(user, method))
+    monkeypatch.setattr(desk, "press", press)
+    monkeypatch.setattr(desk, "keys", lambda *args: pytest.fail("不能改走全选复制或未受保护的发键"))
+    return SimpleNamespace(desk=desk, user=user, editor=editor, bind=bind, send=send, log=log, actions=actions)
+
+
+@pytest.mark.parametrize("original", [RICH, HTML_PAIR])
+def test_mac_common_delivery_only_remembers_the_verified_window(repo: Path, board: int, delivery, original: dict[str, bytes]) -> None:
+    d = delivery
+    popup = d.bind("claude")
+    d.send(popup, original=original)
+    assert d.actions == ["v", "enter"] and d.log == [True] and d.user.front == 41
+    assert addresses.load_addresses(repo)[popup.id] == popup and clipboard._snapshot(board) == original
+    assert not any(step.startswith("打开") for step in d.user.actions)
+    for app in ("codex", "antigravity"):
+        for auto in (False, True):
+            target = d.bind(app, auto=auto)
+            d.send(target, original=original)
+            assert d.user.front == 31 and d.log == [auto] and clipboard._snapshot(board) == original
+            assert d.actions == ["复制", "v"] + (["复制", "enter"] if auto else [])
+            assert addresses.load_addresses(repo)[target.id] == replace(target, hwnd=31)
+
+    # 主窗恰好显示原弹窗标题，另一扇只是文件弹窗。侧栏链接切回的才是主窗。
+    target = d.bind("codex")
+    d.user.open = {41: f"notes.md — {repo.name}", 31: popup.title}
+    d.user.on_link = lambda: setattr(d.user, "front", 31)
+    d.send(target, original=original)
+    assert "切到41" in d.user.actions and d.editor.window.hwnd == 31 and d.log == [True]
+    assert addresses.load_addresses(repo)[target.id] == replace(target, hwnd=31, title=popup.title)
+
+
+def test_mac_rejects_wake_windows_and_unrelated_link_targets(repo: Path, board: int, delivery) -> None:
+    d = delivery
+    popup, target = d.bind("claude"), d.bind("codex")
+    for windows in ({31: popup.title, 41: popup.title}, {12: popup.title}, {11: target.title, 41: popup.title}):
+        d.user.open = windows
+        with pytest.raises(ValueError):
+            d.send(popup)
+        assert d.user.actions == ["等空闲5"] and not d.actions and not d.log
+    for number, title in ((51, "main.py — 别处"), (11, popup.title)):
+        d.user.open = {31: target.title, number: title}
+        d.user.on_link = lambda: setattr(d.user, "front", number)
+        with pytest.raises(ValueError):
+            d.send(target)
+        assert not d.actions and not d.log and clipboard._snapshot(board) == RICH
+        assert addresses.load_addresses(repo)[target.id] == target
+
+
+def test_mac_rechecks_registration_at_each_native_key(repo: Path, board: int, delivery, monkeypatch: pytest.MonkeyPatch) -> None:
+    d = delivery
+    press = d.desk.press
+
+    def changed(hwnd, *keys, before):
+        if keys[-1] == stage:
+            addresses._save(repo, replace(target, auto_send=False))
+        press(hwnd, *keys, before=before)
+
+    monkeypatch.setattr(d.desk, "press", changed)
+    def ready():
+        if stage == "检查按钮时":
+            addresses._save(repo, replace(target, auto_send=False))
+        return True
+
+    d.editor.ready_to_send = ready
+    for app in ("claude", "codex", "antigravity"):
+        for stage in ("v", "enter", "检查按钮时"):
+            target = d.bind(app)
+            with pytest.raises(system.UnconfirmedPaste if stage != "v" else ValueError) as error:
+                d.send(target)
+            if stage != "v":
+                assert "请先核对会话" in str(error.value) and "未粘贴" not in str(error.value)
+            assert d.log == ([False] if stage != "v" else [])
+            assert d.actions.count("v") == int(stage != "v") and "enter" not in d.actions
+            assert addresses.load_addresses(repo)[target.id] == replace(target, auto_send=False)
+            assert d.desk._loan is None and clipboard._snapshot(board) == RICH
+
+
+@pytest.mark.parametrize("stage", ["v", "enter"])
+def test_mac_popup_rejects_late_sidebar_claim(repo: Path, board: int, delivery, monkeypatch: pytest.MonkeyPatch, stage: str) -> None:
+    """弹窗换号后已通过本机检查，但在公共流程最后一次列窗时被侧栏登记。"""
+    d = delivery
+    popup, sidebar = d.bind("claude"), d.bind("codex")
+    claimed = replace(sidebar, hwnd=41)
+    press, target_window = d.desk.press, adapter.target_window
+
+    def claim(host):
+        windows = d.user.windows(host)
+        addresses._save(repo, claimed)
+        return windows
+
+    def confirm(*args):
+        with monkeypatch.context() as patch:
+            patch.setattr(d.desk, "windows", claim)
+            return target_window(*args)
+
+    def at_key(hwnd, *keys, before):
+        with monkeypatch.context() as patch:
+            if keys[-1] == stage:
+                patch.setattr(adapter, "target_window", confirm)
+            press(hwnd, *keys, before=before)
+
+    monkeypatch.setattr(d.desk, "press", at_key)
+    with pytest.raises(system.UnconfirmedPaste if stage == "enter" else ValueError):
+        d.send(popup, original=HTML_PAIR)
+    assert d.actions == (["v"] if stage == "enter" else [])
+    assert d.log == ([False] if stage == "enter" else [])
+    assert addresses.load_addresses(repo) == {popup.id: popup, sidebar.id: claimed}
+    assert d.desk._loan is None and clipboard._snapshot(board) == HTML_PAIR
+
+
+def test_mac_retries_only_before_the_paste(board: int, delivery, monkeypatch: pytest.MonkeyPatch) -> None:
+    d = delivery
+    d.bind("claude")
+    target = d.bind("codex")
+    deadlines = []
+    wait, press = d.user.wait_idle, d.desk.press
+
+    def idle(seconds, deadline):
+        deadlines.append(deadline)
+        wait(seconds, deadline)
+        d.user.touched = len(deadlines) == 1
+
+    def interrupted(hwnd, *keys, before):
+        press(hwnd, *keys, before=before)
+        raise system.Interrupted
+
+    monkeypatch.setattr(d.user, "wait_idle", idle)
+    monkeypatch.setattr(d.desk, "press", interrupted)
+    with pytest.raises(system.UnconfirmedPaste):
+        d.send(target)
+    assert len(deadlines) == 2 and deadlines[0] == deadlines[1]
+    assert d.actions == ["复制", "v"] and d.log == [False] and clipboard._snapshot(board) == RICH
+
+
+@pytest.mark.parametrize("newer", [{PLAIN: b"external"}, HTML_PAIR])
+def test_mac_prefill_cannot_refresh_after_external_copy(repo: Path, board: int, delivery, newer: dict[str, bytes]) -> None:
+    d = delivery
+    d.bind("claude")
+    target = d.bind("codex", auto=False)
+
+    def read(text):
+        _put(board, newer)
+        return d.user.box == text
+
+    d.editor.contains = read
+    with pytest.raises(system.UnconfirmedPaste):
+        d.send(target)
+    assert d.actions == ["复制", "v"] and d.log == [False] and clipboard._snapshot(board) == newer
+    assert addresses.load_addresses(repo)[target.id] == target
+
+
+def test_mac_cleanup_errors_preserve_delivery_and_clipboard(board: int, delivery, monkeypatch: pytest.MonkeyPatch) -> None:
+    d = delivery
+    d.bind("claude")
+
+    @contextmanager
+    def flaky(hwnd):
+        try:
+            yield
+        finally:
+            raise ValueError("撤回失败")
+
+    monkeypatch.setattr(d.desk, "accessibility", flaky)
+    for changed in (False, True):
+        target = d.bind("codex")
+
+        def copy(before, press):
+            before()
+            d.actions.append("复制")
+            token = LINK.replace("11111111", "22222222") if changed and "v" in d.actions else LINK
+            _put(board, {PLAIN: token.encode()})
+
+        d.editor.copy_link = copy
+        if changed:
+            with pytest.raises(system.UnconfirmedPaste, match="请先核对会话") as error:
+                d.send(target)
+            result = str(error.value)
+        else:
+            result = d.send(target)
+            assert "已发送" in result
+        assert "辅助功能" in result and d.log == [not changed]
+        assert d.actions == ["复制", "v", "复制"] + ([] if changed else ["enter"])
+        assert clipboard._snapshot(board) == RICH
+
+    def cannot_restore(*args):
+        raise OSError
+
+    changed = False
+    monkeypatch.setattr(d.desk, "restore_clipboard", cannot_restore)
+    result = d.send(d.bind("codex"))
+    assert "已发送" in result and "辅助功能" in result and "没能放回去" in result
+    assert d.actions == ["复制", "v", "复制", "enter"] and d.log == [True]
+
+
 @pytest.mark.parametrize("app", ["codex", "antigravity"])
 def test_wrong_menu_id_only_allows_restoring_the_board(board: int, sidebar, app: str) -> None:
     desk, editor, actions, deliver = sidebar
@@ -87,7 +337,7 @@ def test_wrong_menu_id_only_allows_restoring_the_board(board: int, sidebar, app:
         _put(board, {**(CHROMIUM if app == "codex" else {}), PLAIN: text.encode()})
 
     editor.copy_link = copy
-    for when, original in ((0, RICH), (1, HTML), (0, {BMP: _bmp()})):
+    for when, original in ((0, RICH), (1, HTML), (0, HTML_PAIR), (1, HTML_PAIR), (0, {BMP: _bmp()})):
         actions.clear()
         _put(board, original)
         with pytest.raises(ValueError) as err:
@@ -227,10 +477,11 @@ def test_bmp_roundtrip_with_exact_limit(board: int, monkeypatch: pytest.MonkeyPa
     assert desktop.clipboard_version() == before
 
 
-def test_exact_plain_trio_with_or_without_html_roundtrips(board: int) -> None:
+def test_backup_only_text_formats_roundtrip(board: int) -> None:
     desktop = clipboard.Clipboard()
     limit = 1024 * 1024
-    for data in (PLAIN_TRIO, HTML, {**HTML, "public.html": b"x" * limit}):
+    for data in (PLAIN_TRIO, HTML, {**HTML, "public.html": b"x" * limit}, HTML_PAIR,
+                 {"public.html": b"", PLAIN: "例子\r\n🍎".encode()}, {"public.html": b"x" * limit, PLAIN: b"y" * limit}):
         _put(board, data)
         saved, before = desktop.save_clipboard()
         assert desktop.clipboard_version() == before
@@ -242,7 +493,7 @@ def test_exact_plain_trio_with_or_without_html_roundtrips(board: int) -> None:
         assert restored is not None and list(restored.items()) == list(data.items())
     # AppKit 可从 UTF-16 自动补 UTF-8，缺格式用实际仍为三种的样本。
     incomplete = [{key: value for key, value in HTML.items() if key != name} for name in PLAIN_TRIO if name != PLAIN]
-    for bad in incomplete + [{**data, name: b"x" * (limit + 1)} for data in (HTML, PLAIN_TRIO) for name in data]:
+    for bad in incomplete + [{**data, name: b"x" * (limit + 1)} for data in (HTML, PLAIN_TRIO, HTML_PAIR) for name in data]:
         _put(board, bad)
         version = desktop.clipboard_version()
         with pytest.raises(ValueError):
@@ -250,7 +501,7 @@ def test_exact_plain_trio_with_or_without_html_roundtrips(board: int) -> None:
         assert desktop.clipboard_version() == version
 
 
-@pytest.mark.parametrize("data", [{BMP: LINK.encode()}, PLAIN_TRIO, HTML])
+@pytest.mark.parametrize("data", [{BMP: LINK.encode()}, PLAIN_TRIO, HTML, HTML_PAIR])
 def test_backup_only_data_is_never_read_as_text_or_claimed_as_copy(
     board: int, monkeypatch: pytest.MonkeyPatch, data: dict[str, bytes]
 ) -> None:
@@ -360,6 +611,8 @@ def test_chromium_copy_only_reads_link(board: int, monkeypatch: pytest.MonkeyPat
 def test_refuse_unknown_private_or_large_formats(board: int) -> None:
     desktop = clipboard.Clipboard()
     for data in ({"public.rtf": b"x"}, {**RICH, "org.nspasteboard.ConcealedType": b"1"},
+                 {"public.html": b"<p>x</p>"}, {**HTML_PAIR, "org.nspasteboard.ConcealedType": b"1"},
+                 {**HTML_PAIR, "test.opaque": b"x"},
                  {BMP: b"x", PLAIN: LINK.encode()}, {BMP: b"x", "org.nspasteboard.ConcealedType": b"1"},
                  {"public.png": b"x"},
                  {**CHROMIUM, "test.opaque": b"x"}, {PLAIN: b"x", "org.chromium.source-url": b"x"},

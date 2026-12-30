@@ -264,7 +264,8 @@ class Editor:
     def contains(self, text: str) -> bool:
         self.check()
         value = self.attr(self.item, "AXValue", ax.text)
-        return bool(value and ax.equal(value, ax.string(text)))
+        _require(value)  # 控件不可读时不能推断为空框，也不能回退到全选复制。
+        return bool(ax.equal(value, ax.string(text)))
 
     def _parent_menu(self, obj: Any) -> Any:
         for _ in range(16):

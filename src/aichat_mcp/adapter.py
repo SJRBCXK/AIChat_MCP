@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from aichat_mcp import addresses, hosts, i18n, system
 from aichat_mcp.addresses import Address
@@ -15,6 +16,26 @@ SETTLE, TRIES = 2.5, 10  # 打开链接后先等多久（秒），再查几次�
 
 
 WaitFor = Callable[[Window, str, Callable[[str], bool]], str]
+
+
+@runtime_checkable
+class GuardedInput(ClipboardLoan, Protocol):
+    """原生控件和剪贴板共用一次借用。发键前在平台的最后核验点回调公共流程。"""
+
+    @property
+    def cleanup_warning(self) -> str: ...
+
+    def prepare(self) -> Window: ...
+    def press(self, *keys: str, before: Callable[[], None]) -> None: ...
+    def give_back(self) -> bool: ...
+    def unconfirmed(self) -> system.UnconfirmedPaste: ...
+
+
+@runtime_checkable
+class GuardedDesktop(system.InputReader, Protocol):
+    """显式选择受保护的输入操作。只实现读框能力的桌面仍走原来的流程。"""
+
+    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> GuardedInput: ...
 
 
 def registered(address: Address) -> str:
@@ -55,6 +76,8 @@ def prepare(
     *, wait_for: WaitFor,
 ) -> Window:
     """按登记的位置切到对话、放好光标，返回实际窗口。搜索词和通知共用一份剪贴板和等待规则。"""
+    if isinstance(clipboard, GuardedInput):
+        return clipboard.prepare()
     window = window or _bring_out(desktop, user, address)
     user.check()
     desktop.activate(window.hwnd)
@@ -165,17 +188,21 @@ def _touch_main_window(repo: Path, desktop: Desktop, user: UserInput, address: A
 
 
 def target_window(repo: Path, desktop: Desktop, address: Address, hwnd: int) -> Window | None:
-    """核对实际窗口。独立对话可以暂时回到主窗，不能据此把主窗登记成独占。"""
-    if (owner := addresses.holder(repo, address, hwnd)) and owner.own_window:
+    """核对实际窗口。原生控件路径只认独立弹窗，原有链接路径允许独立对话暂时回到主窗。"""
+    found = next((w for w in desktop.windows(address.host) if w.hwnd == hwnd), None)
+    if not found or not hosts.shows(address.host, found.title, repo.name) or (address.titled and found.title != address.title):
         return None
-    current = addresses.load_addresses(repo).get(address.id)
+    # 枚举窗口期间也可能重新建联。收件人和占用必须来自枚举后的同一份登记。
+    snapshot = addresses.load_addresses(repo)
+    owner = addresses.holder(repo, address, hwnd, snapshot)
+    # 侧栏之间可以共享，holder 此时返回 None。独立弹窗则要拦住最后一次列窗期间新增的侧栏占用。
+    if owner and (owner.own_window or isinstance(desktop, GuardedDesktop)):
+        return None
+    current = snapshot.get(address.id)
     if current is None or not address.same_recipient(current):
         return None
     # 没有链接或搜索时，旧登记只能靠窗口定位。允许上一轮补记实际落点，不能继续投到已改绑的旧窗口。
     if not address.switchable and current.hwnd not in (address.hwnd, hwnd):
-        return None
-    found = next((w for w in desktop.windows(address.host) if w.hwnd == hwnd), None)
-    if not found or not hosts.shows(address.host, found.title, repo.name) or (address.titled and found.title != address.title):
         return None
     return found
 

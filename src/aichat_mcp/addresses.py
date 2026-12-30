@@ -247,9 +247,10 @@ def seek(repo: Path, address: Address, desktop: Desktop) -> tuple[Window | None,
     return window, address
 
 
-def holder(repo: Path, address: Address, hwnd: int) -> Address | None:
+def holder(repo: Path, address: Address, hwnd: int, snapshot: dict[str, Address] | None = None) -> Address | None:
     """窗口 ``hwnd`` 被谁占着，``address`` 不能用；没人占就是 ``None``。只认登记的编号，不看标题。"""
-    return _holder([item for item in load_addresses(repo).values() if item.id != address.id], address.own_window, hwnd)
+    current = load_addresses(repo) if snapshot is None else snapshot
+    return _holder([item for item in current.values() if item.id != address.id], address.own_window, hwnd)
 
 
 def remember(repo: Path, address: Address, window: Window) -> bool:
@@ -261,7 +262,8 @@ def remember(repo: Path, address: Address, window: Window) -> bool:
     if address.own_window or window.hwnd == address.hwnd:
         return False
     with write_lock(repo):
-        if load_addresses(repo).get(address.id) != address or holder(repo, address, window.hwnd):
+        current = load_addresses(repo)
+        if current.get(address.id) != address or holder(repo, address, window.hwnd, current):
             return False
         _write(repo, replace(address, hwnd=window.hwnd, title=address.title if address.titled else window.title))
     return True
@@ -336,4 +338,11 @@ def _taken(others: list[Address], own_window: bool, windows: list[Window]) -> tu
 
 
 def _holder(others: list[Address], own_window: bool, hwnd: int) -> Address | None:
-    return next((other for other in others if other.hwnd == hwnd and (other.own_window or own_window)), None)
+    shared = None
+    for other in others:
+        if other.hwnd == hwnd:
+            if other.own_window:  # 旧登记里同号的侧栏不能遮住真正的独占者。
+                return other
+            if own_window and shared is None:
+                shared = other
+    return shared
