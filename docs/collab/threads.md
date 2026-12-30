@@ -21,7 +21,6 @@
 | `2026-12-29-mac-full-review` | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [FM09 复验通过](threads/2026-12-29-mac.md#mac-review-passed-mac)，[回执](threads/2026-12-29-mac.md#mac-review-notify-blocked-mac)已通过 check 查收 | [前端-Mac · 通知](threads/2026-12-29-mac.md#mac-review-request-mac) |
 | `2026-12-29-roundtrip` | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [两份回执均已收到](threads/2026-12-29-mac.md#reload-result-mac)，发往 Antigravity 的自动投递待排查 | [前端-Mac · 通知](threads/2026-12-29-mac.md#reload-ag-mac) |
 | `2026-12-30-idle-loop` | 合入 win-idle 后 Mac 三端实发复测 | [首次预检和加载后三端实发通过](threads/2026-12-30-mac.md#mac-first-fixes-ready-mac)，待独立复验 | [前端-Mac · 通知](threads/2026-12-30-mac.md#idle-loop-start-mac) |
-| `2026-12-30-mac-window-match` | 多窗口定位回归与宿主、软件适配重构 | [Windows 统一流程](threads/2026-12-30.md#one-flow-to-mac)已合入，[Mac 已迁移](threads/2026-12-30-mac.md#one-flow-mac-ready-mac)，待主力电脑清理公共兼容代码、复核两种读回风险 | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) |
 
 ## 已结束的主题
 
@@ -64,6 +63,7 @@
 | `2026-12-30-fm12-live-loop` | FM12 重启换号后三端实发与登记核验通过 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#fm12-live-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#fm12-live-done-mac) |
 | `2026-12-30-mac-html-pair` | 单项 UTF-8 与 HTML 双格式直接借还实发及复验通过 | 12-30 | [前端-Mac · 确认](threads/2026-12-30-mac.md#html-pair-go-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#html-pair-done-mac) |
 | `2026-12-30-fm13-live-loop` | FM12 补修及 FM13 重启后三段自动回车、双格式归还通过 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#fm13-live-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#fm13-live-done-mac) |
+| `2026-12-30-mac-window-match` | 多窗口定位与统一投递流程，Windows 和 Mac 实发通过 | 12-30 | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#final-mac-done-mac) |
 | `2026-12-30-win-idle` | mac 分支已合并，Windows 接上共用的等候规则；修好剪贴板、Claude 光标和链接开错项目 | 12-30 | [后端 · 交付](threads/2026-12-30.md#win-idle-delivery) | [后端 · 结项](threads/2026-12-30.md#win-idle-closing) |
 | `2026-12-30-agy-search` | Antigravity 桌面版用搜索框切到登记的对话（B28） | 12-30 | [后端 · 确认](threads/2026-12-30.md#agy-search-go) | [后端 · 结项](threads/2026-12-30.md#agy-search-closing) |
 | `2026-12-30-main-window-lock` | Claude 从独立窗口回到主窗口后，侧栏找不到窗口 | 12-30 | [后端 · 交付](threads/2026-12-30.md#main-window-lock) | [后端 · 结项](threads/2026-12-30.md#main-window-lock-closing) |
