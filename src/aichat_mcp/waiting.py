@@ -96,14 +96,19 @@ class _Turn:
         """设置退避窗口：至少等待 ``earliest`` 秒，满足 ``changed`` 条件或到达 ``latest`` 后允许再次尝试。"""
         now = time.time()
         self._still, self.moved = Stillness(now), False
-        self._still.see(self._look(), now)
+        # 这里只需初始活动记号。锁屏与可达性一并留给轮询，不能先读一次又丢掉。
+        self._still.see(ActivitySample(self._desktop.activity(), None), now)
         self._earliest, self._latest, self._changed = now + earliest, now + (earliest if latest is None else latest), changed
 
-    def _look(self) -> ActivitySample:
-        return ActivitySample(self._desktop.activity(), None, reachable=self._desktop.reachable())  # 从开始排队算起
+    def look(self) -> ActivitySample:
+        if sample := getattr(self._desktop, "queue_activity", None):
+            return sample()
+        if self._desktop.locked():
+            return ActivitySample(None, None, reachable=False, locked=True)
+        return ActivitySample(self._desktop.activity(), None, reachable=self._desktop.reachable())
 
-    def come(self) -> bool:
-        state, now = self._look(), time.time()
+    def come(self, state: ActivitySample) -> bool:
+        now = time.time()
         if self._still.see(state, now, restart=not state.reachable) or not state.reachable:
             self.moved = True
         return now - self._still.since >= IDLE and now >= self._earliest and (self._changed() or now >= self._latest)
@@ -130,14 +135,15 @@ def _work(repo: Path, path: Path, notice: Notice, desktop: Desktop | None) -> tu
     while True:
         if rounds.is_stopped(repo, notice.sent):
             return STOPPED, ""
-        if desktop.locked():
+        state = turn.look()
+        if state.locked:
             return FAILED, i18n.tr("win32.locked")
         if time.time() > notice.sent + LIMIT:
             return FAILED, i18n.tr("waiting.too_long", minutes=LIMIT // 60)
         if time.time() - beaten >= BEAT:
             QUEUE.beat(repo, path)
             beaten = time.time()
-        if turn.come():
+        if turn.come(state):
             if not notice.seen and posts.has_read(repo, notice.to, notice.post):
                 return DONE, i18n.tr("waiting.already_read")
             try:

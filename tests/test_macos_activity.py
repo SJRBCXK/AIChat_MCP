@@ -1,6 +1,7 @@
 """只用临时目录、模拟键鼠计数和事件收件箱，不向真实应用投递。"""
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,64 @@ def test_activity_during_wait_resets_idle_time(desktop: _Desktop, monkeypatch: p
         user.check()
 
 
+def test_a_single_lock_read_cancels_only_this_delivery(desktop: _Desktop, monkeypatch: pytest.MonkeyPatch) -> None:
+    with desktop.exclusive(1) as user:
+        user.wait_idle(5, 2)
+        readings = [True, False]
+        monkeypatch.setattr(desktop, "locked", lambda: readings.pop(0) if readings else False)
+        with pytest.raises(Interrupted):
+            user.check()
+        assert readings == [False]  # 一次采样不能再读一次，把刚看到的锁屏抹掉。
+        with pytest.raises(ValueError) as error:
+            user.wait_idle(5, desktop.now + 10)
+        assert str(error.value) == i18n.tr("mac.locked")
+    with desktop.exclusive(1) as next_user:
+        next_user.wait_idle(5, desktop.now + 2)
+        next_user.check()
+
+
+def test_queue_uses_one_lock_read_per_poll(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from aichat_mcp import jobs, waiting
+    from aichat_mcp.macos.desktop import MacDesktop
+
+    desk = MacDesktop()
+    notice = waiting.Notice("x", "a", "通知", sent=10, seen=True)
+    clock = SimpleNamespace(now=10.0)
+    sent: list[float] = []
+
+    def pause(seconds):
+        clock.now += seconds
+
+    def send(*args):
+        sent.append(clock.now)
+        return jobs.DONE, ""
+
+    monkeypatch.setattr(waiting, "time", SimpleNamespace(time=lambda: clock.now, sleep=pause))
+    monkeypatch.setattr(waiting, "_send", send)
+    monkeypatch.setattr(waiting, "BEAT", 60)
+    monkeypatch.setattr(desk, "activity", lambda: (0,))
+    monkeypatch.setattr(activity, "_held", lambda: False)
+    monkeypatch.setattr(activity, "_elapsed", lambda *_: 90.)
+    for tick in (0, 2, 10, None):
+        reads: list[float] = []
+
+        def locked():
+            reads.append(clock.now)
+            return len(reads) - 1 == tick
+
+        monkeypatch.setattr(desk, "locked", locked)
+        clock.now = 10.
+        state, _ = waiting._work(tmp_path, tmp_path / "任务", notice, desk)
+        assert len(set(reads)) == len(reads)
+        if tick is not None:
+            assert state == jobs.FAILED and not sent
+            assert clock.now == 10 + tick * jobs.POLL
+        else:
+            assert state == jobs.DONE and sent == [15.]  # 桌面历史空闲 90 秒也不能抵扣排队时间。
+
+
 def test_session_input_and_reachability_guard_every_step(desktop: _Desktop, monkeypatch: pytest.MonkeyPatch) -> None:
     """只改变会话层、保留硬件层不变，前台和后台都应看见。"""
     session = {"generation": 0, "held": False, "idle": 30.0}
@@ -122,7 +181,8 @@ def test_session_input_and_reachability_guard_every_step(desktop: _Desktop, monk
             user.wait_idle(5, desktop.now + 6)
         session["idle"] = 60.0
         user.wait_idle(5, desktop.now + 6)
-        monkeypatch.setattr(desktop, "reachable", lambda: False)
+        sample = desktop.queue_activity
+        monkeypatch.setattr(desktop, "queue_activity", lambda: replace(sample(), reachable=False))
         user.check()  # 放行后只看新的操作和锁屏
         with pytest.raises(Busy):
             user.wait_idle(5, desktop.now + 6)

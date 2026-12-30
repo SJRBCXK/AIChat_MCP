@@ -17,7 +17,7 @@
 | [B26](backend/backend_plan.md#b26) | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 前端 | 👀 待验收 | 后端代码和测试已写好，第三方查漏已处理，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已定稿；Mac 的三个角色已加，`mac` 分支已合并 |
 | [B27](backend/backend_plan.md#b27) | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 前端-Mac | 👀 待验收 | Windows 已通过：第三方复验、插件和桌面软件真机互通；等 Mac 拉取后真机复测 |
 | [FM04](frontend_mac/frontend_mac_plan.md#fm04) | 核对 Mac 上 VS Code 三家输入框与目标会话的对应关系 | 前端-Mac | 🔨 进行中 | 三个已登记会话实测相符，待验跨会话切换、同名与空白页对照 |
-| [FM10](frontend_mac/frontend_mac_plan.md#fm10) | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | 🔨 进行中 | 连续发键已修正，重载后待复核首次打开与直达自动回车 |
+| [FM10](frontend_mac/frontend_mac_plan.md#fm10) | 重载后三端双向通知与剪贴板归还实机复核 | 第三方-Mac | 👀 待验收 | 首次打开预检和加载后三段实发通过，待独立复验 |
 
 ## 接下来
 
@@ -46,7 +46,8 @@
 
 | 主题 | 最后一帖 | 日期 |
 | --- | --- | --- |
-| mac 分支已合并，Windows 接上共用的等候规则 | [后端 · 通知](collab/threads/2026-12-30.md#win-idle-windows-done) | 2026-12-30 |
+| mac 分支已合并，Windows 接上共用的等候规则 | [前端-Mac · 回复](collab/threads/2026-12-30-mac.md#win-idle-mac-fixed-mac) | 2026-12-30 |
+| 合入 win-idle 后 Mac 三端实发复测 | [前端-Mac · 交付](collab/threads/2026-12-30-mac.md#mac-first-fixes-ready-mac) | 2026-12-30 |
 | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [前端-Mac · 复验待修](collab/threads/2026-12-29-mac.md#reload-result-mac) | 2026-12-29 |
 | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [第三方-Mac · 通知](collab/threads/2026-12-29-mac.md#mac-review-notify-blocked-mac) | 2026-12-29 |
 | 先跑通 Mac 上的 VS Code 三家扩展，从项目标题识别开始 | [前端-Mac · 交付](collab/threads/2026-12-29-mac.md#activity-policy-ready-mac) | 2026-12-29 |

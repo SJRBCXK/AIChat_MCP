@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -107,9 +108,13 @@ class Activity:
     def activity(self) -> tuple[int, ...]:
         return tuple(_counter(source, kind) for source in _SOURCES for kind in _EVENTS)
 
+    def queue_activity(self) -> ActivitySample:
+        """一次采样共用同一份锁屏和按住状态。排队不抵扣排队前的空闲时间。"""
+        locked, held = self.locked(), _held()
+        return ActivitySample(self.activity(), None, held=held, reachable=not (locked or held), locked=locked)
+
     def sample_activity(self) -> ActivitySample:
         # 事件计数不含按键自动连发。两种来源均提供可靠时长时，取最近一次操作。
-        available = self.reachable()
         totals = [(_elapsed(source, _ANY), monotonic()) for source in _SOURCES]
         ages = [age for age, _ in totals]
         # macOS 14 上发给单一进程的键会异步重置两路总时钟，不重置分项时钟。
@@ -117,8 +122,7 @@ class Activity:
         if self._watcher and self._watcher.matches_post(totals):
             ages = [_elapsed(source, kind) for source in _SOURCES for kind in _TIMERS]
         idle = min(ages) if all(math.isfinite(age) and age >= 0 for age in ages) else None
-        return ActivitySample(self.activity(), idle, held=not available and _held(),
-                              reachable=available, locked=not available and self.locked())
+        return replace(self.queue_activity(), idle_seconds=idle)
 
     def locked(self) -> bool:
         """切换用户、未完成登录、窗口服务不可用，均终止本次投递。"""

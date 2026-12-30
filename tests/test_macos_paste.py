@@ -412,6 +412,95 @@ def test_focus_filters_wrong_sessions_before_refocusing(monkeypatch: pytest.Monk
             assert not moved
 
 
+def test_sidebar_waits_for_the_registered_page_before_focusing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """首页也有输入框。切页、菜单或焦点迟到时只能重读，不能先聚焦再试一次。"""
+    from aichat_mcp.macos import desktop, webview
+    from aichat_mcp.system import Interrupted
+    from test_macos import OTHER, _focus
+    from test_notify import FakeDesktop
+
+    desk, user = desktop.MacDesktop(), FakeDesktop("项目")
+    address = Address("x", "收件人", "antigravity", "sidebar", conversation=TARGET)
+    win = Window(17, "项目")
+    events: list[str] = []
+    clock = SimpleNamespace(now=0.)
+    frame = "http://127.0.0.1:8080/"
+
+    def pause(seconds):
+        clock.now += seconds
+        if clock.now > 2.5:
+            if case == "换板":
+                user.version += 1
+            if case == "用户接手":
+                user.touched = True
+
+    def walk(self, root):
+        if root == "窗口":
+            if case == "迟到" and clock.now < 2.8 or case in ("用户接手", "换板"):
+                return
+            yield "框", "AXTextArea", False
+            if case == "重复":
+                yield "框2", "AXTextArea", False
+        else:
+            assert root == "内页"
+            if case != "迟到" or clock.now >= 3.4:
+                yield "Send message", "AXButton", False
+            if case != "迟到" or clock.now >= 3.8:
+                yield "More actions", "AXPopUpButton", False
+
+    def view(self, item):
+        path = "c/" + (OTHER if case == "错号" else TARGET)
+        if case == "停在首页" or (case == "迟到" and clock.now < 3.1) or (case == "聚焦时退回首页" and self.item):
+            path = ""
+        return _focus("google.google-antigravity", local=frame + path), "内页"
+
+    class ReachedCopy(Exception):
+        pass
+
+    def copy(*args):
+        events.append("复制")
+        raise ReachedCopy
+
+    monkeypatch.setattr(desk, "activate", lambda hwnd: None)
+    monkeypatch.setattr(desk, "accessibility", lambda hwnd: nullcontext())
+    monkeypatch.setattr(desk, "open_link", lambda link: events.append("打开"))
+    monkeypatch.setattr(desk, "pause", pause)
+    monkeypatch.setattr(desktop, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(desk, "save_clipboard", lambda: (None, user.version))
+    monkeypatch.setattr(desk, "clipboard_version", user.clipboard_version)
+    monkeypatch.setattr(desk, "restore_clipboard", lambda saved: None)
+    monkeypatch.setattr(desk, "_verify_copy", copy)
+    monkeypatch.setattr(webview.ax, "window", lambda *args: ("根", "窗口"))
+    monkeypatch.setattr(webview.ax, "flag", lambda attr, obj, key: obj != "Send message")
+    monkeypatch.setattr(webview.Editor, "guard", lambda self: user.check())
+    monkeypatch.setattr(webview.Editor, "_walk", walk)
+    monkeypatch.setattr(webview.Editor, "_view", view)
+    monkeypatch.setattr(webview.Editor, "_text", lambda self, obj, key: "Message input" if obj.startswith("框") else obj)
+    monkeypatch.setattr(webview.Editor, "_current", lambda self: None if case == "迟到" and clock.now < 4 else "框")
+    def focus(self):
+        events.append("聚焦")
+        self.check()
+
+    monkeypatch.setattr(webview.Editor, "refocus", focus)
+    monkeypatch.setattr(webview.Editor, "require_empty", lambda self: events.append("空框"))
+    for case in ("迟到", "停在首页", "重复", "错号", "用户接手", "换板", "聚焦时退回首页"):
+        events.clear()
+        clock.now, user.touched = 0., False
+        expected = ReachedCopy if case == "迟到" else Interrupted if case in ("用户接手", "换板") else ValueError
+        with pytest.raises(expected) as error:
+            desk.paste_verified(address, win, user, "通知")
+        if case == "迟到":
+            assert events == ["打开", "聚焦", "空框", "复制"] and 4 <= clock.now < 6
+        elif case == "聚焦时退回首页":
+            assert events == ["打开", "聚焦"]
+        else:
+            assert events == ["打开"]
+            if case == "停在首页":
+                assert "就绪" in str(error.value) and 3 < clock.now <= 7
+            elif case in ("重复", "错号"):
+                assert clock.now == 2.5
+
+
 def test_claude_rechecks_the_unique_session_button(monkeypatch: pytest.MonkeyPatch) -> None:
     """旧按钮可保持启用，但脱离当前内页、被替换或不再唯一时必须中止。"""
     from unittest.mock import Mock
@@ -464,8 +553,9 @@ def test_claude_rechecks_the_unique_session_button(monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.parametrize("app", ["codex", "antigravity"])
 def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyPatch, app: str) -> None:
+    from aichat_mcp import i18n
     from aichat_mcp.macos import desktop
-    from aichat_mcp.system import UnconfirmedPaste
+    from aichat_mcp.system import Interrupted, UnconfirmedPaste
     from test_notify import FakeDesktop
 
     d = desktop.MacDesktop()
@@ -489,30 +579,40 @@ def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyP
 
     def confirm(before, expected, **kw):
         assert expected == ("codex://threads/" if app == "codex" else "") + TARGET
-        return before + 1 == version and (before == 1 or same)
+        return before + 1 == version and (before == 1 or case != "换会话")
 
     def press(hwnd, *names, before):
         nonlocal version
         if names == ("primary", "v"):
             version = 3
+        elif case == "回车前打断":
+            raise Interrupted
+        elif case == "回车前失焦":
+            raise ValueError(i18n.tr("paste.lost_focus"))
         before()
         log.append(names[-1])
+        if names == ("enter",) and case == "回车后打断":
+            raise Interrupted
 
     monkeypatch.setattr(d, "confirm_copy", confirm)
     monkeypatch.setattr(d, "press", press)
     monkeypatch.setattr(desktop, "Editor", lambda *args: SimpleNamespace(
         focus=lambda: None, guard=lambda: None, refocus=lambda: None, require_empty=lambda: None,
-        ready_to_send=lambda: True, contains=lambda text: True, copy_link=copy, address=a, spec=desktop._rules(a), user=user,
+        ready_to_focus=lambda: True, ready_to_send=lambda: True,
+        contains=lambda text: case != "末次读回不符" or log.count("复制") == 1,
+        copy_link=copy, address=a, spec=desktop._rules(a), user=user,
     ))
-    for same in (False, True):
+    for case in ("换会话", "回车前打断", "末次读回不符", "回车前失焦", "回车后打断", "成功"):
         log.clear()
         version = 1
-        if same:
+        entered = case in ("回车后打断", "成功")
+        if entered:
             assert d.paste_verified(a, w, user, "通知") == (True, True, True)
         else:
-            with pytest.raises(UnconfirmedPaste):
+            with pytest.raises(UnconfirmedPaste, match="请先核对会话") as error:
                 d.paste_verified(a, w, user, "通知")
-        assert log == ["复制", "v", "复制", *(["enter"] if same else []), "原样"]
+            assert "没有粘贴" not in str(error.value)
+        assert log == ["复制", "v", "复制", *(["enter"] if entered else []), "原样"]
 
 
 def test_attachment_guards_follow_css_prefixes_and_chinese_remove(monkeypatch: pytest.MonkeyPatch) -> None:
