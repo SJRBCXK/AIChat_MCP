@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -99,7 +100,11 @@ def another_process(name: str) -> None:
         sys.exit("进不去同一个窗口站")
     from aichat_mcp.windows.desktop import Win32Desktop
 
-    saved, _ = Win32Desktop().save_clipboard()
+    try:
+        saved, _ = Win32Desktop().save_clipboard()
+    except ValueError as error:
+        print("停下", error)
+        return
     gdi32, bits = ctypes.WinDLL("gdi32"), ctypes.create_string_buffer(4096)
     for kind, data in saved:
         size = gdi32.GetBitmapBits(ctypes.c_void_p(data.copy()), 4096, bits) if kind == 2 else 0
@@ -109,6 +114,8 @@ def another_process(name: str) -> None:
 def check() -> None:
     assert sys.platform == "win32"
     isolate()
+    from aichat_mcp.chatbox import _BorrowedClipboard
+    from aichat_mcp.system import Emptied
     from aichat_mcp.windows import clipboard as win32
     from aichat_mcp.windows.desktop import Win32Desktop
 
@@ -171,6 +178,22 @@ def check() -> None:
         assert user32.SetClipboardData(2, win32._copy_bitmap(gdi32.CreateBitmap(4, 3, 1, 32, pixels), win32.LR_CREATEDIBSECTION))
         assert user32.SetClipboardData(8, win32._global_bytes(DIB))
     assert [line.split()[0] for line in seen_by_another()][:1] == ["8"]
+    # 只剩失效的位图：系统仍会列出别的图片格式，但给不出内容，不能当成备份好了
+    with win32._open_clipboard():
+        user32.EmptyClipboard()
+        assert user32.SetClipboardData(2, win32._copy_bitmap(gdi32.CreateBitmap(4, 3, 1, 32, pixels), win32.LR_CREATEDIBSECTION))
+    assert seen_by_another() == ["停下 读剪贴板失败，没有送"]
+    # 图片拿到了句柄却读不出内容，也一样
+    put([(8, DIB)])
+    before, version = look(), desktop.clipboard_version()
+    with mock.patch.object(win32, "_bytes_of", return_value=b""), mock.patch.object(win32, "_copy_bitmap", side_effect=ValueError):
+        try:
+            desktop.save_clipboard()
+        except ValueError as error:
+            assert "读剪贴板失败" in str(error), str(error)
+        else:
+            raise AssertionError("图片没读到内容，没有停下")
+    assert look() == before and desktop.clipboard_version() == version
 
     win32.LARGEST = 1000
     for name, (items, reason) in LEFT_ALONE.items():
@@ -183,6 +206,84 @@ def check() -> None:
         else:
             raise AssertionError(f"{name}：没有停下")
         assert look() == before and desktop.clipboard_version() == version, name
+
+    # 清空以后没写进去：交代空板的版本，原来的内容还能还；占住以后发现有了新内容，不覆盖
+    put([(13, text("用户的")), ("HTML Format", b"<b>x</b>")])
+    before = look()
+    saved, _ = desktop.save_clipboard()
+    for broken in (lambda: desktop.write_clipboard("通知"), lambda: desktop.restore_clipboard(saved)):
+        done = iter([True, False])  # 第一种格式写进去了，第二种没有
+        with mock.patch.object(win32, "user32", mock.Mock(wraps=user32)) as failing:
+            failing.SetClipboardData.side_effect = lambda *args, done=done: next(done) and user32.SetClipboardData(*args)
+            try:
+                broken()
+            except Emptied as error:
+                assert look() == [] and error.version == desktop.clipboard_version()
+            else:
+                raise AssertionError("没写进去，没有说")
+        version = desktop.clipboard_version()
+        desktop.restore_clipboard(saved, version)
+        assert look() == before
+        put([(13, text("用户新复制的"))])
+        for covers in (lambda: desktop.restore_clipboard(saved, version), lambda: desktop.write_clipboard("通知", version)):
+            try:
+                covers()
+            except ValueError:
+                assert desktop.read_clipboard() == ("用户新复制的", False)
+            else:
+                raise AssertionError("盖掉了新内容")
+
+    # 清空失败也要说：一开始就清不掉的，原来的内容没动；写到一半清不掉的，按剩下那一半的版本照样能还
+    put([(13, text("用户的"))])
+    before, version = look(), desktop.clipboard_version()
+    for items in ([], saved):  # 备份是空的时候没有东西要写，更不能当成还好了
+        with mock.patch.object(win32, "user32", mock.Mock(wraps=user32)) as failing:
+            failing.EmptyClipboard.side_effect = lambda: 0
+            try:
+                desktop.restore_clipboard(items, version)
+            except Emptied:
+                raise AssertionError("没清掉，却说清空了") from None
+            except ValueError:
+                assert look() == before and desktop.clipboard_version() == version
+            else:
+                raise AssertionError("没清掉，没有说")
+    done, cleared = iter([True, False]), iter([True, False])
+    with mock.patch.object(win32, "user32", mock.Mock(wraps=user32)) as failing:
+        failing.SetClipboardData.side_effect = lambda *args: next(done) and user32.SetClipboardData(*args)
+        failing.EmptyClipboard.side_effect = lambda: next(cleared) and user32.EmptyClipboard()
+        try:
+            desktop.write_clipboard("通知")
+        except Emptied as error:
+            left = error.version
+        else:
+            raise AssertionError("没写进去，没有说")
+    assert look() != [] and left == desktop.clipboard_version()
+    desktop.restore_clipboard(saved, left)
+    assert [kind for kind, _ in look()][:1] == [13] and desktop.read_clipboard() == ("用户的", False)
+
+    # 刚写完、一关上剪贴板，用户就复制了新的：不能当成是我们写的，归还时留着新的。写到一半又清不掉的也一样
+    for fails in (False, True):
+        put([(13, text("用户的"))])
+        clip = _BorrowedClipboard(desktop)
+        done, cleared, copies = iter([True, not fails] + [True] * 9), iter([True, False]), iter([True])
+
+        def close() -> int:
+            closed = user32.CloseClipboard()
+            if next(copies, False):
+                put([(13, text("用户刚复制的"))])
+            return closed
+
+        with mock.patch.object(win32, "user32", mock.Mock(wraps=user32)) as slow:
+            slow.CloseClipboard.side_effect = close
+            slow.SetClipboardData.side_effect = lambda *args: next(done) and user32.SetClipboardData(*args)
+            slow.EmptyClipboard.side_effect = lambda: next(cleared, True) and user32.EmptyClipboard()
+            try:
+                clip.put("通知")
+            except Emptied:
+                assert fails
+            else:
+                assert not fails
+        assert clip.give_back() and desktop.read_clipboard() == ("用户刚复制的", False), fails
 
     # 上次没能放回去，剪贴板里剩的是我们自己的通知：不当成密码，也不用还
     desktop.write_clipboard("上次的通知")

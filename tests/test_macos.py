@@ -73,7 +73,7 @@ def test_three_extensions_share_the_mac_main_window(repo: Path, home: Path, monk
         result = notify(repo, sender, name, post, "核对主窗口", trigger="user", desktop=desktop)
         assert "已粘贴" in result and f"【{sender} → {name}】核对主窗口" in desktop.box
         assert desktop.actions[1:3] == ["切到22", f"打开{LINKS[app]}"]
-        assert ("f1" in desktop.actions) == (method == "sidebar")
+        assert desktop.actions.count("f1") == 1  # 三家都靠命令把光标放进输入框
         assert ("cmd+l" in desktop.actions) == (app == "antigravity")
         assert desktop.actions.count(f"cmd+v「{desktop.box}」") == 1
         assert desktop.sent == desktop.stray == [] and desktop.clipboard == "用户复制的"

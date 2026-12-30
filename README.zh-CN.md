@@ -113,7 +113,7 @@ args = ["-P", "-m", "aichat_mcp"]
 - **Windows 窗口与桌面软件预填前提**：
   - 权限一致：若 VS Code 或目标桌面软件以管理员身份运行，启动 MCP 服务的进程也需为管理员权限（投递前及从托盘叫出桌面窗口后都会主动检测并提示，防止 Windows UIPI 丢弃按键）。
   - VS Code 布局：Claude Code 默认支持主窗口标签页（`tab` 模式，与侧栏共用主窗口，需识别到对话编号以便每次切回标签；多窗口时也支持独立窗口 `window` 模式）；Codex（`sidebar` 模式）需保持目标会话打开（已记对话编号时可自动切回）；Antigravity（`sidebar` 模式）需 `antigravity.keybindingScheme` 为默认的 `vscode`（`Ctrl+L`）。
-  - 独立桌面软件（`desktop` 模式，Windows）：`register` 沿父进程链（带启动时间防 PID 复用）自动识别发起软件；Codex（`ChatGPT.exe`）与 Claude 桌面版（`app/Claude.exe`，同时支持代码页——经共享桌面 MCP 转发时按 `chat_name` 查 `.claude/sessions/*.json` 定位唯一运行中会话——以及云端普通对话——通过 `read_conversation` 自查 `chat_url` 与标题并经 `claude://claude.ai/chat/<id>` 切回）均通过链接切换对话（已显示该对话时先 `leave` 离开再切回，确保光标落进输入框），窗口收进托盘时会在用户停手后再唤醒；云端普通对话本机无会话文件也不走同软件会话消息，靠窗口标题核对（对话自动改名后需重新建联）。Antigravity 桌面版（`Antigravity.exe`）无切对话链接，切窗前先核对标题，需保持登记对话打开。
+  - 独立桌面软件（`desktop` 模式，Windows）：`register` 沿父进程链（带启动时间防 PID 复用）自动识别发起软件；Codex（`ChatGPT.exe`）与 Claude 桌面版（`app/Claude.exe`，同时支持代码页——经共享桌面 MCP 转发时按 `chat_name` 查 `.claude/sessions/*.json` 定位唯一运行中会话——以及云端普通对话——通过 `read_conversation` 自查 `chat_url` 与标题并经 `claude://claude.ai/chat/<id>` 切回）均通过链接切换对话（已显示该对话时先 `leave` 离开再切回，确保光标落进输入框），窗口收进托盘时会在用户停手后再唤醒；云端普通对话本机无会话文件也不走同软件会话消息，靠窗口标题核对（对话自动改名后需重新建联）。Antigravity 桌面版（`Antigravity.exe`）无切对话链接，收进托盘时在用户停手后经 `antigravity://open` 唤醒，停在首页或别的对话时经搜索框（`Ctrl+K`）按登记标题搜索切换（粘贴带换行以确认单行搜索框已就绪、绝不误发或动草稿，没搜到用 `Esc` 关闭搜索框，并逐键核对标题；请起特别的名字，重名或截短后相同的标题无法区分）。
 
 ## 扩展：接入新软件、语言包与工作流
 

@@ -5,7 +5,7 @@
 
 **当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。
 
-**下一项**：[B27](#b27) 在 Windows 上已通过，等 Mac 拉取后真机复测。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
+**下一项**：[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
 
 ## 1. 主表
 
@@ -39,7 +39,8 @@
 | B24 | 12-26 18:51 | 用户一直在操作时，通知怎么送 | 后端 | — | ✅ 完成 | — | 2026-12-26 | 停手 5 秒送，最多等 30 分钟；打字真机通过 | [详情原文](backend_log/2026-12-26.md#b24-details) |
 | B25 | 12-26 22:56 | `doctor` 自检：一次查清系统、软件、窗口和路径，输出能直接贴出来 | 后端 | — | ✅ 完成 | 17 | 2026-12-26 | Windows 上终端和工具都通过；Mac 上跑一次并到 B05、B07 | [详情原文](backend_log/2026-12-26.md#b25-details) |
 | B26 | 12-29 12:15 | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 后端 | 前端 | 👀 待验收 | — | — | 后端代码和测试已写好，第三方查漏已[处理](../collab/threads/2026-12-29.md#role-machine-draft2)，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已[定稿](../collab/threads/2026-12-29.md#role-machine-confirmed)；Mac 的三个角色已加，`mac` 分支已合并 | [详情](#b26) |
-| B27 | 12-30 00:40 | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 后端 | 前端-Mac | 👀 待验收 | — | — | Windows 已通过：第三方复验、插件和桌面软件真机互通；等 Mac 拉取后真机复测 | [详情](#b27) · [执行记录](backend_log/2026-12-30.md#idle-layers-log) |
+| B27 | 12-30 00:40 | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 后端 | — | ✅ 完成 | — | 2026-12-30 | Windows 上三家插件和三家桌面软件、Mac 上三个 VS Code 位置都已互通，第三方复验通过 | [详情原文](backend_log/2026-12-30.md#b27-details) |
+| B28 | 12-30 16:06 | Antigravity 桌面版按名字搜到登记的对话 | 后端 | — | ✅ 完成 | — | 2026-12-30 | 真机上停在首页、停在别的对话、收在托盘里都能切到登记的对话，第三方验收通过 | [详情原文](backend_log/2026-12-30.md#b28-details) |
 
 ## 2. 怎么做一件事
 
@@ -149,6 +150,7 @@
 - **起因**：Mac 用户也想把通知送进聊天框。
 - **范围**（用户 12-26 指出）：Mac 上的 VS Code 插件和三家桌面软件都和 Windows 不一样，要逐个重新实测，不能照搬结果。
 - **谁来做**：用户的 2019 款 Intel Mac 上什么都没装、网络也难配，用户 12-26 定以后再说。需要较新的 Mac、装着这几款软件、会改 Python。
+- **桌面版什么时候做**（用户 12-30 定）：VS Code 的三个位置已在 Intel Mac 上做完。M7～M9 等有 M 芯片的 Mac、用官方登录再做，先做 Claude；走第三方代理的登录方式先不支持。OpenAI 从 2027-01-15 起不再正式支持 Intel Mac 上的桌面版和 Codex。
 
 **Mac 上现在的情况**
 
@@ -165,15 +167,15 @@
 
 | 编号 | 软件和位置 | 在哪个窗口里 | 怎么切到对话、光标怎么进输入框 | Windows 上的结果 | Mac 上要查什么 | Mac |
 | --- | --- | --- | --- | --- | --- | --- |
-| M1 | Claude `tab`，主窗口里的标签页 | VS Code | 链接 `vscode://anthropic.claude-code/open?session=<编号>`，打开后光标就在输入框 | 通过，光标停在侧栏时也能送进来 | 标题是不是「对话名 - 项目名 - Visual Studio Code」；光标停在侧栏时行不行 | 未做 |
-| M2 | Claude `window`，单独的窗口 | VS Code | 同 M1。主窗口会先跳到前面，再按标题切回来 | 通过，刚重启、光标在别处也行 | 开链接后哪个窗口在前面，切不切得回来 | 未做 |
+| M1 | Claude `tab`，主窗口里的标签页 | VS Code | 链接 `vscode://anthropic.claude-code/open?session=<编号>`，再用命令面板执行 `Claude Code: Focus Input` | 通过，光标停在侧栏时也能送进来；12-30 加上命令后还没试 | 标题是不是「对话名 - 项目名 - Visual Studio Code」；光标停在侧栏时行不行 | 未做 |
+| M2 | Claude `window`，单独的窗口 | VS Code | 先切一下本项目的主窗口，免得链接开到别的项目里，其余同 M1，再按标题切回来 | 通过，刚重启、光标在别处也行 | 开链接后哪个窗口在前面，切不切得回来 | 未做 |
 | M3 | Codex `sidebar`，侧栏 | VS Code | 链接 `vscode://openai.chatgpt/local/<编号>`，再用命令面板执行 `Codex: Open Codex Sidebar` | 通过 | `F1` 能不能叫出命令面板；中文输入法会不会干扰 | 未做 |
 | M4 | Codex `window`，单独的窗口 | VS Code | 只用 M3 的链接 | **没有真机试过** | 标题是不是对话名；光标进不进输入框 | 未做 |
 | M5 | Antigravity `sidebar`，侧栏 | VS Code | 链接 `vscode://google.google-antigravity/open-conversation?cascadeId=<编号>`，再执行 `View: Focus Status Bar`，最后按 `Ctrl+L` | 通过 | 快捷键换成 `Cmd+L`，插件 1.14.0 的设置里就是这样写的；输入框已经有光标时再按会关掉，所以先移到状态栏 | 未做 |
 | M6 | Antigravity `window`，单独的窗口 | VS Code | 只用 M5 的链接 | **没有真机试过** | 同 M4 | 未做 |
 | M7 | Claude `desktop`，桌面软件 | Claude | 代码页用 `claude://resume?session=<编号>`；普通对话用 `claude://claude.ai/chat/<编号>`，由它自己用 `read_conversation` 查网址登记。先用 `claude://claude.ai/new?surface=chat` 离开再切回来 | 两种都通过。对话改名后标题对不上，要重新建联 | 两种链接要分别试；标题是不是「对话名 — Claude」；代码页查编号要读 `~/.claude/sessions/*.json`，看在不在 | 未做 |
 | M8 | Codex `desktop`，桌面软件 | ChatGPT | `codex://threads/<编号>`，先用 `codex://threads/new` 离开 | 通过。标题一直是「ChatGPT」，看不出是哪个对话 | Mac 上软件叫 `ChatGPT.app` 还是 `Codex.app`，标题是什么 | 未做 |
-| M9 | Antigravity `desktop`，桌面软件 | Antigravity | 没有能切回旧对话的链接，只核对标题，再按 `Ctrl+L` | 通过，但重启后停在首页、或收在托盘里时送不了，要用户先点开对话 | 有没有新的链接；桌面版的快捷键是不是 `Cmd+L` | 未做 |
+| M9 | Antigravity `desktop`，桌面软件 | Antigravity | 没有能切回旧对话的链接，标题不对就按 `Ctrl+K` 搜名字，核对标题后按 `Ctrl+L`；收在托盘里先用 `antigravity://open` 叫出来 | 通过。对话重名时分不出来 | 快捷键是不是 `Cmd+K`、`Cmd+L`；搜索框会不会去掉换行 | 未做 |
 
 **代码要做什么**
 
@@ -349,11 +351,3 @@
 - **起因**：用户 12-29 指出，Mac 和 Windows 一起开发会改到同名的往来帖和执行记录，合并很麻烦，角色应该登记自己在哪台电脑上。
 - **定下的事**：合并交给 Git，工具只保证每台电脑写自己的文件。角色加可选的 `machine`，往来帖按它分文件，读的时候按时间排在一起；别的电脑上的角色不送通知，直接说明。方案见[提议](../collab/threads/2026-12-29.md#role-machine)。
 - **验收**：两台电脑各发 3 帖再合并，帖子一帖不少、没有拼串；不写 `machine` 的项目和原来一样；Mac 上真的开工后，合并一次确认。
-
-<a id="b27"></a>
-
-### B27 · 等候规则和触发条件分成两层，Windows、Mac 共用一份规则
-
-- **起因**：等停手、用户一动就让开的规则，两个系统各有一套，触发条件也混在里面。
-- **定下的事**：用户 12-30 定，这次由后端来做，长期分工不变。规则以 Windows 定好的为准，只有一份，放在 `idle.py` 和 `waiting.py`；什么算用户操作、从哪计时，每个系统写在自己的 `activity.py` 里，只报告不判断。Mac 的代码一起拆，监控和读取系统参数的写法不动。Windows 的文件整理进 `windows/`，和 `macos/` 对应。
-- **验收**：全套测试和类型检查通过；Windows 上真发一次通知，用户动键鼠时让开、停手 5 秒后送到；Mac 真机复测三个已通过的位置；第三方复验。

@@ -9,9 +9,11 @@ import weakref
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from ctypes import wintypes as w
+from dataclasses import dataclass
 from typing import Any
 
 from aichat_mcp import i18n
+from aichat_mcp.system import Emptied
 
 assert sys.platform == "win32"
 
@@ -120,35 +122,45 @@ class Clipboard:
                     try:
                         saved.append((kind, _Bitmap(handle)))
                     except ValueError:  # 句柄失效了；同一张图还有别的格式时，系统会用那份转出位图
-                        if not {CF_DIB, CF_DIBV5} & set(kinds):
-                            raise
+                        continue
                 elif kernel32.GlobalFlags(handle) == GMEM_INVALID_HANDLE:
                     incomplete = True
                 else:
                     total += kernel32.GlobalSize(handle)
                     if total > LARGEST:
                         raise ValueError(i18n.tr("clipboard.too_large", size=LARGEST // 1024 // 1024))
-                    saved.append((kind, _bytes_of(handle)))
+                    data = _bytes_of(handle)
+                    if data or kind not in PICTURES:  # 没读到的图片不留空的，免得还回去一张坏图
+                        saved.append((kind, data))
+            # 列出了图片格式，不等于给得出内容；一份都没拿到就不能借，否则图片会丢
+            if PICTURES & set(kinds) and not PICTURES & {kind for kind, _ in saved}:
+                raise ValueError(i18n.tr("win32.read_clipboard"))
             if incomplete and CF_UNICODETEXT not in kinds:  # 有文字的，还了文字和格式就够用
                 raise ValueError(i18n.tr("clipboard.incomplete"))
             return saved, self.clipboard_version()  # 读的时候原来的程序可能才交出内容，版本会变，所以读完再记
 
-    def restore_clipboard(self, saved: Any) -> None:
-        _fill_clipboard(saved)
+    def restore_clipboard(self, saved: Any, version: int | None = None) -> None:
+        _fill_clipboard(saved, version)
 
-    def write_clipboard(self, text: str) -> int:
+    def write_clipboard(self, text: str, version: int | None = None) -> int:
         """写入纯文本，并标明不要记进剪贴板历史、不要同步到云端。返回更新后的剪贴板序列号。"""
         marks = [(kind, bytes(4)) for name in (SECRET, HISTORY, CLOUD, OUR_NOTICE) for kind in _named(name)]
-        _fill_clipboard([(CF_UNICODETEXT, (text + "\0").encode("utf-16-le", "surrogatepass")), *marks])
-        return self.clipboard_version()
+        return _fill_clipboard([(CF_UNICODETEXT, (text + "\0").encode("utf-16-le", "surrogatepass")), *marks], version)
+
+
+@dataclass
+class _Opened:
+    version: int = 0  # 关上以后，我们写的那份的版本号
 
 
 @contextmanager
-def _open_clipboard() -> Generator[None]:
+def _open_clipboard() -> Generator[_Opened]:
     """创建临时隐藏消息窗口（``HWND_MESSAGE``）作为剪贴板所有者打开系统剪贴板。
 
     按 Win32 API 规范，调用 ``EmptyClipboard`` 后若 ``OpenClipboard`` 未绑定有效所有者窗口句柄，
     后续 ``SetClipboardData`` 可能失败；本上下文确保句柄生命周期内安全开关并销毁临时窗口。
+
+    写入的版本号关上时还可能变，要关上再读；可别人也可能正好在这时换掉内容，所以还要看主人是不是我们。
     """
     owner = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None)
     if not owner:
@@ -160,10 +172,15 @@ def _open_clipboard() -> Generator[None]:
             time.sleep(0.05)
         else:
             raise ValueError(i18n.tr("win32.clipboard_busy"))
+        opened = _Opened()
         try:
-            yield
+            yield opened
         finally:
+            inside = user32.GetClipboardSequenceNumber()
             user32.CloseClipboard()
+            closed = user32.GetClipboardSequenceNumber()
+            ours = user32.GetClipboardOwner() == owner and user32.GetClipboardSequenceNumber() == closed
+            opened.version = closed if ours else inside  # 已经被换掉的，留着旧版本号，一比就知道变了
     finally:
         user32.DestroyWindow(owner)
 
@@ -241,18 +258,27 @@ def _check_owner() -> None:
             raise ValueError(i18n.tr("clipboard.owner_stuck"))
 
 
-def _fill_clipboard(items: Iterable[tuple[int, bytes | _Bitmap]]) -> None:
-    """清空剪贴板并按序写入各格式数据；写入成功的句柄移交系统托管，失败路径自动释放剩余句柄防泄漏。"""
+def _fill_clipboard(items: Iterable[tuple[int, bytes | _Bitmap]], version: int | None = None) -> int:
+    """清空剪贴板并按序写入各格式数据，返回写好后的版本号；给了 ``version`` 就在占住以后先核对，等的时候可能有了新内容。
+
+    写入成功的句柄移交系统托管，失败路径自动释放剩余句柄防泄漏。
+    """
     ours: list[tuple[int, int]] = []
     try:
         for kind, data in items:
             ours.append((kind, data.copy() if isinstance(data, _Bitmap) else _global_bytes(data)))
-        with _open_clipboard():
-            user32.EmptyClipboard()
-            while ours:
-                if not user32.SetClipboardData(*ours[0]):
-                    raise ValueError(i18n.tr("win32.write_clipboard"))
+        with _open_clipboard() as opened:
+            if version is not None and user32.GetClipboardSequenceNumber() != version:
+                raise ValueError(i18n.tr("win32.write_clipboard"))
+            if not user32.EmptyClipboard():  # 没清掉，原来的内容还在
+                raise ValueError(i18n.tr("win32.write_clipboard"))
+            while ours and user32.SetClipboardData(*ours[0]):
                 ours.pop(0)
+            if ours:
+                user32.EmptyClipboard()  # 只写进一半的也清掉；清不掉也没关系，按剩下那一半的版本号照样能还
+        if ours:
+            raise Emptied(i18n.tr("win32.write_clipboard"), opened.version)
+        return opened.version
     finally:
         for kind, handle in ours:
             (gdi32.DeleteObject if kind == CF_BITMAP else kernel32.GlobalFree)(handle)

@@ -209,7 +209,8 @@ def _app(app: str, desktop: Desktop | None) -> Lines:
 
 def _links(place: dict) -> list[str]:
     """收集位置配置中声明的原始协议链接模板（不含实际对话编号）。"""
-    return [link for link in (place.get("open"), place.get("leave"), place.get("linked", {}).get("open")) if link]
+    found = place.get("open"), place.get("leave"), place.get("linked", {}).get("open"), place.get("search", {}).get("wake")
+    return [link for link in found if link]
 
 
 def _opens(scheme: str, desktop: Desktop | None) -> bool | None:

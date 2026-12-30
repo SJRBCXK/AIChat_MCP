@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from mcp import Client
 from mcp.types import Implementation
 
 from aichat_mcp import apps, conversations, hosts, rounds, server, system
-from aichat_mcp.addresses import load_addresses, register
+from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
 from test_apps import post  # noqa: F401  # 夹具
@@ -143,12 +144,15 @@ def test_a_separate_window_is_found_by_its_conversation(repo: Path, desktop: Fak
 
         desktop.on_link = on_link
 
-    # 对话本来就显示着，光标却不在输入框里，如刚重启过、点过正文：开链接光标才回来；主窗口会跟着跳到前面，要再切回去
-    def cursor_comes_back() -> None:
-        desktop.focused, desktop.front = True, 12
+    # VS Code 把链接交给最后用过的主窗口，单独拖出来的窗口不算：先到这个项目的主窗口，免得开到别的项目里
+    # 开链接只把标签翻到前面，主窗口会跟着跳出来，要再切回去；光标可能还停在某条消息上，全选会选中整段聊天，要用命令放进输入框
+    def main_window_jumps_out() -> None:
+        desktop.front = 12
 
-    desktop.focused, desktop.on_link = False, cursor_comes_back
-    assert "已发送" in send() and desktop.actions[1:4] == ["切到11", f"打开{LINKS['claude']}", "切到11"] and desktop.stray == []
+    desktop.focused, desktop.page, desktop.on_link = False, "整段聊天记录", main_window_jumps_out
+    assert "已发送" in send() and desktop.actions[1:5] == ["切到11", "切到12", f"打开{LINKS['claude']}", "切到11"]
+    assert desktop.stray == [] and "切到13" not in desktop.actions
+    assert desktop.clipboard == "用户复制的"
     desktop.actions.clear()
     # 窗口还在，只是活动标签换成了代码文件：还切到原来那个窗口
     desktop.open = {hwnd: f"{hwnd}.py - {repo.name} - Visual Studio Code" for hwnd in (10, 11, 14)}
@@ -170,7 +174,7 @@ def test_a_separate_window_is_found_by_its_conversation(repo: Path, desktop: Fak
         desktop.open[23], desktop.front = title, 22
 
     desktop.on_link = main_window_comes_first
-    assert "已发送" in send() and desktop.front == 23 and desktop.actions[-9].startswith("切到23")
+    assert "已发送" in send() and desktop.front == 23 and desktop.actions[-13].startswith("切到23")
     sent = len(desktop.sent)
     # 没切成（开了新对话、弹框挡着）或者切到了别的地方：停下，不粘贴
     for hwnd, shown in ((22, f"Claude Code - {repo.name} - Visual Studio Code"), (13, desktop.open[22])):
@@ -186,6 +190,38 @@ def test_a_separate_window_is_found_by_its_conversation(repo: Path, desktop: Fak
     with pytest.raises(ValueError, match="重新建联"):
         send()
     assert desktop.actions == [] and len(desktop.sent) == sent
+
+
+def test_a_chat_moved_back_into_the_main_window_does_not_lock_it(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811
+    """Claude 登记成独立窗口，后来又回到主窗口当标签页：只剩一个窗口，那就是主窗口，侧栏照样送得到，Claude 自己也送得到。"""
+    title = desktop.open[11]
+    register(repo, "后端", "claude", method="window", window="写工具", caller=CALLERS["claude"], auto_send=True, desktop=desktop)
+    for name, app in (("前端", "codex"), ("第三方", "antigravity")):
+        register(repo, name, app, caller=CALLERS[app], auto_send=True, desktop=desktop)
+    before, other = load_addresses(repo), desktop.open[13]
+
+    def send(sender: str, name: str) -> int:
+        desktop.actions.clear()
+        assert "已发送" in notify(repo, sender, name, post, "看下", trigger="user", desktop=desktop), name
+        assert "切到13" not in desktop.actions
+        return int(desktop.actions[1].removeprefix("切到"))
+
+    rounds_of = (("后端", "前端"), ("前端", "第三方"), ("第三方", "后端")), (("前端", "后端"), ("后端", "前端"), ("后端", "第三方"))
+    for main in (12, 31):  # 直接拖回去的，主窗口还是那个；重启过的，编号也变了
+        for order in rounds_of:  # 先通知谁都一样
+            for address in before.values():
+                _save(repo, address)
+            desktop.open = {main: title, 13: other}
+            assert [send(*pair) for pair in order] == [main] * 3, (main, order)
+            # 又拖了出来，主窗口的编号不变：侧栏回主窗口，Claude 去它自己的窗口
+            desktop.open = {main: f"server.py - {repo.name} - Visual Studio Code", 41: title, 13: other}
+            assert [send("后端", "前端"), send("前端", "第三方"), send("第三方", "后端")] == [main, main, 41], (main, order)
+            assert {a.name: a.hwnd for a in load_addresses(repo).values()} == {"后端": 41, "前端": main, "第三方": main}
+
+
+def _shows(desktop: FakeDesktop, repo: Path, *windows: int) -> FakeDesktop:
+    desktop.open = {hwnd: f"{hwnd}.py - {repo.name} - Visual Studio Code" for hwnd in windows}
+    return desktop
 
 
 def test_a_tab_shares_the_main_window(repo: Path, desktop: FakeDesktop, post: str) -> None:  # noqa: F811
@@ -210,7 +246,11 @@ def test_a_tab_shares_the_main_window(repo: Path, desktop: FakeDesktop, post: st
         desktop.on_link = on_link
         desktop.actions.clear()
 
+    # 没有对话编号就切不回来，不能登记，哪怕能用命令放光标
+    with pytest.raises(ValueError, match="没认出是哪个对话"):
+        register(repo, "后端", "claude", method="tab", chat_name="写工具", desktop=desktop)
     # 标签本来就显示着，光标可能在侧栏里：照样开链接
+    desktop.focused = False
     shows(11, title)
     assert "已发送" in send() and desktop.actions[1:3] == ["切到11", f"打开{LINKS['claude']}"]
     # 用户正在看别的文件；重启后换了编号，或者有两个窗口都像，也靠链接找回来
@@ -218,6 +258,12 @@ def test_a_tab_shares_the_main_window(repo: Path, desktop: FakeDesktop, post: st
         desktop.open = {hwnd: f"{hwnd}.py - {repo.name} - Visual Studio Code" for hwnd in windows}
         shows(windows[-1], title)
         assert "已发送" in send() and desktop.front == windows[-1], windows
+    # 登记的窗口其实是别人的独立窗口，主窗口又有两个：先到哪个主窗口都行，不能又回到那个独立窗口
+    register(repo, "前端", "codex", method="window", window="41", caller=CALLERS["codex"], desktop=_shows(desktop, repo, 41, 42, 43))
+    _save(repo, replace(load_addresses(repo)["backend"], hwnd=41))
+    shows(42, title)
+    assert "已发送" in send() and desktop.actions[1] == "切到42"
+    register(repo, "前端", "codex", caller=CALLERS["codex"], auto_send=True, desktop=_shows(desktop, repo, 11))
     # 没切过去，不粘贴
     desktop.open = {11: f"a.py - {repo.name} - Visual Studio Code"}
     shows(11, desktop.open[11])
