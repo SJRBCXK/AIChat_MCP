@@ -1,11 +1,11 @@
 """聊天框投递模块（``chatbox`` 通道）：切到对方的窗口，把通知粘贴进输入框。
 
 安全护栏：
-0. 贴之前先看输入框：全选复制一次，什么都没复制到才贴，不动用户的草稿，也不会贴进代码文件；
+0. 贴之前先看输入框：读到空框才贴，不动用户的草稿，也不会贴进代码文件；
 1. 空闲避让：等待用户停止键鼠操作后才执行切窗与剪贴板操作；粘贴前检测到真人输入即退让重试，
    粘贴完成后不再重试，防止重复粘贴；
 2. 焦点与标题核验：每次按键前校验无真人打断且前台窗口为目标句柄；独立窗口模式额外核对窗口标题；
-3. 本机读回核对：粘贴后通过全选复制在本地内存逐字比对（仅归一化换行符，原文不回传模型），
+3. 本机读回核对：粘贴后读回内容，在本地内存逐字比对（仅归一化换行符，原文不回传模型），
    确认框内无残留草稿且开启 ``auto_send`` 时才执行回车；
 4. 剪贴板保护：先把原来的内容整份存进内存，送完归还；没法原样归还的就不送。用户中途复制了新内容就留新的，远程软件把
    我们刚放的文字同步回来不算。聊天框可能过一会儿才来读剪贴板，所以没核对上之前剪贴板里一直是通知，免得它读到已经还给用户的内容。
@@ -13,66 +13,37 @@
 
 from __future__ import annotations
 
-import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
-from aichat_mcp import hosts, i18n
-from aichat_mcp.addresses import Address, locate
+from aichat_mcp import adapter, addresses, i18n, system
+from aichat_mcp.addresses import Address
 from aichat_mcp.idle import AGAIN_WAIT, IDLE, MAX_WAIT
-from aichat_mcp.system import Busy, Desktop, Emptied, InUse, Interrupted, UnconfirmedPaste, Unkeepable, UserInput, Window
+from aichat_mcp.system import Busy, Desktop, Emptied, InUse, Interrupted, LostFocus, UnconfirmedPaste, Unkeepable, UserInput, Window
 
 CHANNEL = "chatbox"  # agents/ 里的位置用这个名字指到这里
-CHECKS, LINGER = 5, 3  # 粘贴后最多核对几次；都没读到时，再等多久（秒）才还剪贴板
 GIVE_BACK = 2  # 归还剪贴板最多试几次，每次遇到被占用会等 1 秒
-LEAVE = 3  # 标题看不出走没走时，等几个 0.5 秒
-SETTLE, TRIES = 2.5, 10  # 打开链接后先等多久（秒），再查几次有没有切到，每次隔 0.5 秒
-
-
-class _LostFocus(ValueError):
-    pass
 
 
 class _NotSeen(ValueError):
     """粘贴过，但读不到；通知可能晚一点才进输入框。"""
 
 
-@runtime_checkable
-class _VerifiedPaste(Protocol):
-    """可直接核对控件的桌面独立处理剪贴板。返回读回、归还和实际回车结果，粘贴后不能再重试。"""
+@dataclass(frozen=True)
+class _Delivery:
+    """正文的回车和读回是两件事。只有完整读回、归属明确，才带回实际收件窗口。"""
 
-    def paste_verified(
-        self, address: Address, window: Window, user: UserInput, text: str, *, project: str,
-    ) -> tuple[bool, bool, bool]: ...
+    entered: bool
+    message: str
+    verified: Window | None = None
 
 
 def registered(address: Address) -> str:
-    text = i18n.tr(
-        "register.done_window", name=address.name, app=address.app, method=address.method, title=address.title,
-        switch=i18n.tr("register.on") if address.auto_send else i18n.tr("register.off"), time=address.registered_at,
-    )
-    if sys.platform == "darwin":
-        from aichat_mcp.macos import paste_rules
-
-        if not paste_rules(address):
-            text += i18n.tr("mac.remembered") if address.conversation else i18n.tr("register.no_conversation")
-            if not address.conversation and not address.own_window:
-                text += i18n.tr("mac.identify")
-            return text + " " + i18n.tr("mac.unsupported")
-        if address.own_window:
-            return text + i18n.tr("mac.popup") + i18n.tr("register.renamed")
-    if address.conversation:
-        text += i18n.tr("register.conversation")
-        if address.titled:
-            return text + i18n.tr("register.renamed")
-        return text if hosts.names_project(address.host) else text + i18n.tr("register.unchecked", host=hosts.name(address.host))
-    if address.search:
-        return text + i18n.tr("register.by_name", host=hosts.name(address.host)) + i18n.tr("register.renamed")
-    if address.titled and not address.own_window:
-        return text + i18n.tr("register.keep_open", host=hosts.name(address.host)) + i18n.tr("register.renamed")
-    return text + i18n.tr("register.no_conversation") + ("" if address.own_window else i18n.tr("register.sidebar"))
+    """供建联入口使用的提示。"""
+    return adapter.registered(address)
 
 
 def send(
@@ -83,286 +54,170 @@ def send(
         raise ValueError(i18n.tr("notify.window_needs_windows", to=address.name))
     if address.missing:
         raise ValueError(i18n.tr("paste.no_conversation", name=address.name))  # 还去开的话，软件会给一个新对话
-    window = None if put_away(desktop, address) else locate(repo, address, desktop)
-    if window:
-        desktop.check_privilege(window.hwnd)
+    if not put_away(desktop, address):
+        addresses.locate(repo, address, desktop)  # 找不到就直接说明原因，不等用户停手，也不保存候选
     try:
-        entered, result = _deliver(desktop, address, window, text, MAX_WAIT if wait is None else wait, project=repo.name)
+        result = _deliver(repo, desktop, address, text, MAX_WAIT if wait is None else wait)
     except (_NotSeen, UnconfirmedPaste):
         record(auto=False)  # 用户之后看到了再按回车，对方照样能凭编号接着通知
         raise
-    record(auto=entered)
-    return result
+    record(auto=result.entered)
+    if result.verified is not None and not address.own_window and result.verified.hwnd != address.hwnd:
+        try:
+            addresses.remember(repo, address, result.verified)
+        except (ValueError, OSError):  # 送达已经记账，更新窗口失败不能转入排队重发
+            return i18n.tr("paste.not_remembered", result=result.message)
+    return result.message
 
 
 def put_away(desktop: Desktop, address: Address) -> bool:
     """判断无项目名区分的桌面软件窗口是否已全部收起至托盘（需通过协议链接唤醒）。"""
-    return address.switchable and not hosts.names_project(address.host) and not desktop.windows(address.host)
+    return adapter.put_away(desktop, address)
 
 
-def _deliver(
-    desktop: Desktop, address: Address, window: Window | None, text: str, wait: float, *, project: str,
-) -> tuple[bool, str]:
-    """在跨进程互斥与键鼠避让护栏下，将通知文本预填至目标聊天框并按需读回核对后发送。返回按没按回车，和给 Agent 的说明。"""
+def _recipient(repo: Path, original: Address) -> Address:
+    """重读本轮收件目标。允许窗口换号和主窗口切换文件，不接手别的会话或回车授权。"""
+    current = addresses.load_addresses(repo).get(original.id)
+    if current is None or not original.same_recipient(current):
+        raise ValueError(i18n.tr("paste.address_changed", name=original.name))
+    return current
+
+
+def _deliver(repo: Path, desktop: Desktop, original: Address, text: str, wait: float) -> _Delivery:
+    """每次让开后重新核对登记、窗口与权限。整个等待过程共用同一截止时间。"""
     deadline = time.monotonic() + wait
     with desktop.exclusive(wait) as user:
         while True:
             user.wait_idle(IDLE, deadline)
             if time.monotonic() > deadline:
                 raise Busy(i18n.tr("paste.interrupted"))
-            if isinstance(desktop, _VerifiedPaste):
-                if not window:
-                    raise ValueError(i18n.tr("mac.unsupported"))
-                try:
-                    seen, restored, entered = desktop.paste_verified(address, window, user, text, project=project)
-                except Interrupted:  # 仅允许在按下粘贴键之前让开重试
-                    continue
-                if entered:
-                    result = i18n.tr("paste.sent", name=address.name)
-                elif seen:
-                    result = i18n.tr("paste.result", pasted=i18n.tr("paste.pasted", name=address.name), advice=i18n.tr("paste.advice"))
-                else:
-                    result = i18n.tr("paste.not_found", name=address.name)
-                if not restored:
-                    result = i18n.tr("paste.not_given_back", result=result)
-                if not seen and not entered:
-                    raise _NotSeen(result)
-                return entered, result
-            # 每一轮都在用户停手后才读剪贴板：等待期间用户可能复制了新内容
-            clipboard = _BorrowedClipboard(desktop)
+            address = _recipient(repo, original)
+            if address.missing:
+                raise ValueError(i18n.tr("paste.no_conversation", name=address.name))
+            window = None if put_away(desktop, address) else addresses.locate(repo, address, desktop)
+            if window:
+                desktop.check_privilege(window.hwnd)
             try:
-                # 等用户停手的这段时间里，窗口也可能被收起来
-                current = _bring_out(desktop, user, address) if window is None or put_away(desktop, address) else window
-                current = _paste(desktop, user, clipboard, address, current, text, project=project)
-                entered, result = _check_and_send(desktop, user, clipboard, address, current, text)
+                box = adapter.begin_input(repo, desktop, user, address, window, text, borrow=_BorrowedClipboard)
+            except Interrupted:  # 尚未借用就被打断，沿用本轮截止时间
+                continue
+            try:
+                current = _paste(desktop, user, box, address, text, repo=repo)
+                delivery = _check_and_send(desktop, user, box, address, current, text, repo=repo)
             except Interrupted:  # 只会来自粘贴之前
-                if not clipboard.give_back():  # 再来一轮，会把剪贴板里剩的当成用户的
-                    raise ValueError(i18n.tr("paste.not_given_back", result=i18n.tr("paste.interrupted"))) from None
+                if warning := _give_back(box, i18n.tr("paste.interrupted")):
+                    raise ValueError(warning) from None
             except ValueError as error:
-                if clipboard.give_back():
+                if not (warning := _give_back(box, str(error))):
                     raise
                 kind = type(error) if isinstance(error, (_NotSeen, UnconfirmedPaste)) else ValueError  # 剪贴板里剩的是我们的，不能再来一次
-                raise kind(i18n.tr("paste.not_given_back", result=error)) from error
+                raise kind(warning) from error
             except BaseException:
-                clipboard.give_back()
+                box.give_back()
                 raise
             else:
-                return entered, result if clipboard.give_back() else i18n.tr("paste.not_given_back", result=result)
+                if warning := _give_back(box, delivery.message):
+                    return replace(delivery, message=warning)
+                return delivery
+
+
+def _give_back(box: system.InputSession, result: str) -> str:
+    """归还失败或控件清理失败时补充说明，保留已经发生的投递结果。"""
+    restored = box.give_back()
+    cleanup = box.cleanup_warning
+    if restored and not cleanup:
+        return ""
+    if not restored:
+        result = i18n.tr("paste.not_given_back", result=result)
+    return f"{result} {cleanup}" if cleanup else result
 
 
 def _paste(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window, text: str, *, project: str,
+    desktop: Desktop, user: UserInput, box: system.InputSession, address: Address, text: str, *, repo: Path,
 ) -> Window:
     """粘贴进输入框，返回粘贴到的窗口：打开对话时可能会换到另一个窗口。"""
+    window = box.prepare(partial(_wait_for, desktop, box))
     user.check()
-    desktop.activate(window.hwnd)
-    desktop.pause(0.3)
-    if address.conversation:
-        if address.own_window:
-            _touch_main_window(desktop, user, address, window, project)
-        window = _open_conversation(desktop, user, address, window)
-    elif address.search:
-        _search_conversation(desktop, user, clipboard, address, window)
-    if command := address.place.get("command"):  # 没写的，窗口激活后光标自己会回到输入框
-        _confirm_title(desktop, address, window)  # 显示着代码文件时，有的命令会把选中的代码带进输入框
-        _run_command(desktop, user, clipboard, window, command)
-    if then := address.place.get("then"):
-        _press(desktop, user, window, *then)
-        desktop.pause(0.8)
-    user.check()
-    _confirm_title(desktop, address, window)
-    in_use = _read_back(desktop, user, clipboard, window)
+    adapter.confirm_title(desktop, address, window)
+    in_use = box.read_input(window)
     user.check()  # 用户刚好在操作时，读到的不算数
     if in_use:
         raise InUse(i18n.tr("paste.in_use", name=address.name))
-    clipboard.put(text)
-    _confirm_title(desktop, address, window)  # 读输入框、等剪贴板的时候也可能换了对话
-    _press(desktop, user, window, "primary", "v")
+    box.put(text)
+    adapter.confirm_title(desktop, address, window)  # 读输入框、等剪贴板的时候也可能换了对话
+
+    def confirm() -> None:
+        if adapter.target_window(repo, desktop, address, window.hwnd) is None:
+            raise ValueError(i18n.tr("paste.address_changed", name=address.name))
+
+    box.press("primary", "v", before=confirm)
     return window
 
 
-def _bring_out(desktop: Desktop, user: UserInput, address: Address) -> Window:
-    """在用户空闲后通过协议链接唤醒收起至托盘的桌面窗口，避免抢夺前台焦点。"""
-    user.check()
-    desktop.open_link(address.link)
-    desktop.pause(SETTLE)
-    for _ in range(TRIES):
-        user.check()
-        if windows := desktop.windows(address.host):
-            desktop.check_privilege(windows[0].hwnd)
-            return windows[0]
-        desktop.pause(0.5)
-    raise ValueError(i18n.tr("paste.not_out", name=address.name, host=hosts.name(address.host)))
-
-
-def _touch_main_window(desktop: Desktop, user: UserInput, address: Address, window: Window, project: str) -> None:
-    """让链接开在这个项目里：软件把它交给最后用过的主窗口，单独拖出来的窗口不算，不先切一下可能开到别的项目。
-
-    从外面分不出哪个是主窗口，所以这个项目别的窗口都切一遍。
-    """
-    for other in desktop.windows(address.host):
-        if other.hwnd != window.hwnd and hosts.shows(address.host, other.title, project):
-            user.check()
-            desktop.activate(other.hwnd)
-            desktop.pause(0.3)
-
-
-def _open_conversation(desktop: Desktop, user: UserInput, address: Address, window: Window) -> Window:
-    """通过协议链接切回并聚焦目标对话，返回其最终所在窗口。
-
-    标题与对话名绑定的位置按标题确认目标窗口（兼容软件将其打开至同项目另一窗口或主窗口短暂前置）；
-    其余位置确认窗口未切换。即便当前已显示目标对话也重新触发链接，确保重启或失焦后光标落回输入框。
-    """
-    shown = lambda: next((w for w in desktop.windows(address.host) if w.title == address.title), None)  # noqa: E731
-    if (leave := address.place.get("leave")) and shown():  # 先离开再切回来，光标才会进输入框
-        desktop.open_link(leave)
-        for _ in range(TRIES if address.titled else LEAVE):  # 标题看不出走没走的，等一会儿就当走了
-            desktop.pause(0.5)
-            user.check()
-            if not shown():
-                break
-    desktop.open_link(address.link)
-    desktop.pause(SETTLE)
-    for _ in range(TRIES):
-        user.check()
-        if address.titled:
-            if found := shown():
-                desktop.activate(found.hwnd)
-                desktop.pause(0.3)
-                return found
-        elif desktop.foreground() == window.hwnd:
-            return window
-        desktop.pause(0.5)
-    raise ValueError(i18n.tr("paste.not_opened", name=address.name, host=hosts.name(address.host)))
-
-
-def _search_conversation(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window
-) -> None:
-    """没有链接的软件，用它的搜索框按名字切到登记的对话；本来就显示着就不搜。
-
-    搜索框没打开的话，光标还在当前对话的输入框里，这时按回车会把对话名发出去。所以贴名字时带一个换行：
-    搜索框只有一行，会去掉它，输入框会保留。读回来正好是名字，才按回车。
-    """
-    title = lambda: _title(desktop, address, window)  # noqa: E731
-    if (before := title()) == address.title:
-        return
-    name, host = address.title.rstrip(".…").strip(), hosts.name(address.host)  # 太长的标题会截断，末尾是省略号
-    not_found = i18n.tr("paste.search_not_found", name=address.name, host=host, title=address.title)
-    if not name:
-        raise ValueError(not_found)
-    not_open = i18n.tr("paste.search_not_open", name=address.name, host=host, title=address.title)
-
-    def press(*names: str) -> None:
-        if title() != before:  # 软件自己换了对话，那边的草稿不能动
-            raise ValueError(not_open)
-        _press(desktop, user, window, *names)
-
-    def in_the_box() -> bool:
-        """光标还在搜索框里。软件可能正好在读的时候换了对话，所以读完再看标题。"""
-        return _read_back(desktop, user, clipboard, window) == name and title() == before
-
-    press(*address.search["keys"])
-    desktop.pause(0.8)
-    if _read_back(desktop, user, clipboard, window):  # 刚打开的搜索框是空的，有字就是草稿
-        raise ValueError(not_open)
-    clipboard.put(name + "\n")
-    press("primary", "v")
-    try:
-        found = _wait_for(desktop, user, clipboard, window, name + "\n", lambda text: text in (name, name + "\n"))
-        if found == name + "\n":  # 贴进了输入框，原来是空的，清掉不会动到用户的字；用删除键，不碰剪贴板
-            press("primary", "a")
-            press("backspace")
-        if found != name:
-            raise ValueError(not_open)
-        desktop.pause(0.7)  # 等它搜完
-        if not in_the_box():
-            raise ValueError(not_open)
-        press("enter")
-        for _ in range(TRIES):
-            desktop.pause(0.5)
-            user.check()
-            if title() == address.title:
-                return
-        # 标题没变、读到的还是名字，才是还在搜索框里：关掉，一直开着的话下次再按组合键，光标也回不来
-        if title() == before and in_the_box():
-            press("escape")
-    except (Interrupted, _LostFocus) as error:  # 已经贴过，不能让开重来再贴一次
-        raise ValueError(not_open) from error
-    raise ValueError(not_found)
-
-
 def _wait_for(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window, text: str, arrived: Callable[[str], bool]
+    desktop: Desktop, box: system.InputSession, window: Window, text: str, arrived: Callable[[str], bool]
 ) -> str:
     """粘贴 ``text`` 以后多读几轮，返回读到的；一直没到就再等一会儿，返回空的。
 
     聊天框可能很晚才来读剪贴板，所以等的时候剪贴板里一直是 ``text``，免得它贴进去的是用户的内容。
-    用户动了、焦点丢了也一样：马上不再按键，等一会儿才让调用方去还剪贴板。
+    用户动了、焦点丢了、读回出错也一样：马上不再按键，等一会儿才让调用方去还剪贴板。
     """
     try:
-        for _ in range(CHECKS):
-            desktop.pause(0.5)  # 等对方读完剪贴板
-            found = _read_back(desktop, user, clipboard, window).replace("\r\n", "\n")  # 各家只有换行写法不同
+        for _ in range(box.checks):
+            desktop.pause(box.interval)  # 等对方读完剪贴板
+            found = box.read_input(window).replace("\r\n", "\n")  # 各家只有换行写法不同
             if arrived(found):
                 return found
             if found:  # 核对时复制到了别的，放回去，它晚点来读也不会贴错；是用户复制的就不抢回来
-                clipboard.put(text)
-    except (Interrupted, _LostFocus):
-        desktop.pause(LINGER)
+                box.put(text)
+    except (Interrupted, ValueError, OSError):
+        desktop.pause(system.LINGER)
         raise
-    desktop.pause(LINGER)
+    desktop.pause(system.LINGER)
     return ""
 
 
 def _check_and_send(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, address: Address, window: Window, text: str
-) -> tuple[bool, str]:
+    desktop: Desktop, user: UserInput, box: system.InputSession, address: Address, window: Window, text: str, *, repo: Path,
+) -> _Delivery:
     """粘贴后执行本机读回核对，并在开启 ``auto_send`` 且内容严格一致时回车发送；本阶段不再向外抛出 ``Interrupted``。"""
     pasted = i18n.tr("paste.pasted", name=address.name)
     advice = i18n.tr("paste.advice")
     try:
-        found = _wait_for(desktop, user, clipboard, window, text, lambda found: text in found)
+        found = _wait_for(desktop, box, window, text, lambda found: text in found)
         if not found:
             raise _NotSeen(i18n.tr("paste.not_found", name=address.name))
         if found != text:
-            return False, i18n.tr("paste.not_empty", pasted=pasted, advice=advice)
-        if not address.auto_send or address.titled and _title(desktop, address, window) != address.title:  # 刚读完就换了对话
-            return False, i18n.tr("paste.result", pasted=pasted, advice=advice)
-    except (Interrupted, _LostFocus):
-        return False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice)
-    except _NotSeen:
+            return _Delivery(False, i18n.tr("paste.not_empty", pasted=pasted, advice=advice))
+        verified = adapter.target_window(repo, desktop, address, window.hwnd)
+        if not verified or user.interrupted or desktop.foreground() != window.hwnd:
+            box.on_unconfirmed()
+            return _Delivery(False, i18n.tr("paste.result", pasted=pasted, advice=advice))
+        if not address.auto_send:
+            return _Delivery(False, i18n.tr("paste.result", pasted=pasted, advice=advice), verified)
+    except (Interrupted, LostFocus):
+        box.on_unconfirmed()
+        return _Delivery(False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice))
+    except (_NotSeen, UnconfirmedPaste):
         raise
-    except ValueError as error:  # 剪贴板出错，核对不下去；已经粘贴过，照样要记账，不能当成没送
+    except (ValueError, OSError) as error:  # 剪贴板或登记读不了；已经粘贴过，照样要记账，不能当成没送
         raise _NotSeen(i18n.tr("paste.not_found", name=address.name)) from error
+
+    def confirm() -> None:
+        nonlocal verified
+        verified = adapter.target_window(repo, desktop, address, window.hwnd)
+        if not verified:
+            raise ValueError(i18n.tr("paste.address_changed", name=address.name))
+
     try:
-        _press(desktop, user, window, "enter")
-    except (Interrupted, _LostFocus):
-        return False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice)
+        box.press("enter", before=confirm)
+    except UnconfirmedPaste:
+        raise
+    except (Interrupted, LostFocus):
+        return _Delivery(False, i18n.tr("paste.user_busy", pasted=pasted, advice=advice))
     except ValueError as error:  # 按键可能已经生效，接口才报错
         raise UnconfirmedPaste(i18n.tr("paste.enter_failed", pasted=pasted)) from error
-    return True, i18n.tr("paste.sent", name=address.name)
-
-
-def _read_back(desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window) -> str:
-    """全选并复制输入框文本，供本机比对（不传给模型），结束后取消选中状态。"""
-    _press(desktop, user, window, "primary", "a")
-    found = ""
-    try:
-        desktop.pause(0.1)
-        clipboard.check()
-        _press(desktop, user, window, "primary", "c")
-        for _ in range(10):  # 轮询等待聊天框完成异步剪贴板写入
-            desktop.pause(0.05)
-            if clipboard.changed:
-                found = clipboard.take(user)
-                break
-        return found
-    finally:
-        # 必须解除全选状态，防止用户后续敲键覆盖正文；即便期间挪动过鼠标也需执行。
-        # 空框里可能有灰色的建议，按右方向键等于接受它，所以没读到字时按左
-        if desktop.foreground() == window.hwnd:
-            desktop.keys("right" if found else "left")
+    return _Delivery(True, i18n.tr("paste.sent", name=address.name), verified)
 
 
 class _BorrowedClipboard:
@@ -427,10 +282,14 @@ class _BorrowedClipboard:
         return not self._borrowed or self.changed and not self._came_back()
 
     def take(self, user: UserInput) -> str:
-        """读取本程序触发复制后写入的文本。若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。"""
+        """读取本程序触发复制后写入的文本。若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。
+
+        读的前后版本一样才算我们的。按下复制后、读之前，别的程序写了新文字，分不出是谁写的，会当成我们的；用户自己动手复制的认得出。
+        """
+        version = self._desktop.clipboard_version()
         text, is_other = self._desktop.read_clipboard()
-        if not user.interrupted and not is_other:
-            self._version = self._desktop.clipboard_version()
+        if not user.interrupted and not is_other and self._desktop.clipboard_version() == version:
+            self._version = version
             self._borrowed, self._last = True, text  # 用户原来的内容已经被换掉，要还
         return text or ""
 
@@ -450,35 +309,3 @@ class _BorrowedClipboard:
             return self._nothing_owed()  # 最后一次没还成，也可能是等的时候用户复制了新的
         except ValueError:
             return False
-
-
-def _run_command(
-    desktop: Desktop, user: UserInput, clipboard: _BorrowedClipboard, window: Window, command: str
-) -> None:
-    """经由命令面板（``F1``）执行指定命令，避免依赖自定义快捷键并借剪贴板绕开中文输入法干扰。"""
-    _press(desktop, user, window, "f1")
-    desktop.pause(0.4)
-    _press(desktop, user, window, "primary", "a")
-    clipboard.put(">" + command)
-    _press(desktop, user, window, "primary", "v")
-    desktop.pause(0.5)
-    _press(desktop, user, window, "enter")
-    desktop.pause(0.8)
-
-
-def _press(desktop: Desktop, user: UserInput, window: Window, *names: str) -> None:
-    """受护栏保护的按键发送：发送前严格核验无真人输入且目标窗口仍位于前台。"""
-    user.check()
-    if desktop.foreground() != window.hwnd:
-        raise _LostFocus(i18n.tr("paste.lost_focus"))
-    desktop.keys(*names)
-
-
-def _title(desktop: Desktop, address: Address, window: Window) -> str:
-    return next((w.title for w in desktop.windows(address.host) if w.hwnd == window.hwnd), "")
-
-
-def _confirm_title(desktop: Desktop, address: Address, window: Window) -> None:
-    title = _title(desktop, address, window)
-    if address.titled and title != address.title:
-        raise ValueError(i18n.tr("paste.tab_changed", name=address.name, title=title))

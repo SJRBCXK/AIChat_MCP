@@ -3,9 +3,9 @@
 > 前端-Mac 维护。执行记录见[索引](frontend_mac_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置；编号稳定不重用；「排期」是各方计划共用的执行顺序，没排期的写「—」。「负责方」是对这件事负责的人，「轮到」是现在该动手的人，写角色名或「用户」；「进度／下一步」用一句话写清接下来要做什么，[进度表](../progress.md)会原样给用户看；「完成日期」写全年月日。长内容放「详情」，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。合入[共用等候规则](../collab/threads/2026-12-30.md#idle-layers-delivery)后，已修复 Mac 前台和排队漏看短暂锁屏、侧栏加载迟到及粘贴后打断提示。Intel Mac 重启后 Antigravity [首次打开预检](frontend_mac_log/2026-12-30.md#fm10-fixes)通过。插件加载后，[新版常驻服务三端实发](frontend_mac_log/2026-12-30.md#fm10-restarted)均自动回车并已查收，剪贴板逐段原样归还。
+**当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。[FM12](#fm12) 已完成统一投递流程迁移与核验。合入 `67f3f69` 后，[全量与模拟回归](frontend_mac_log/2026-12-30.md#fm12-cleanup-check)通过。首轮回程遇到[核对中断](frontend_mac_log/2026-12-30.md#fm12-final-first)，未自动回车。停手后另开一轮，[三个位置均自动回车且剪贴板逐段归还](frontend_mac_log/2026-12-30.md#fm12-final-live)。[FM13](#fm13) 双格式剪贴板直接借还已通过[独立复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)。
 
-**下一项**　[FM10](#fm10) 待独立复验[本轮修复](../collab/threads/2026-12-30-mac.md#mac-first-fixes-ready-mac)。首次打开直接实发、远程输入、长按、锁屏和全屏放映仍待实测。[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。
+**下一项**　[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。Apple Silicon、远程输入、长按、锁屏和全屏放映仍待实测。
 
 ## 1. 主表
 
@@ -22,8 +22,10 @@
 | FM07 | 12-29 18:58 | 重启后三端互发 hello world，验证 Codex 自动回车收件 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 两端各回帖并通知 Codex 一次，四条投递记录已核对 | [执行记录](frontend_mac_log/2026-12-29.md#fm07) |
 | FM08 | 12-29 18:58 | 抽出共用等候规则，接入 Mac 硬件与会话活动采样 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | Mac 已接入，平台无关测试覆盖前台等候、排队接手和打断 | [执行记录](frontend_mac_log/2026-12-29.md#fm08) |
 | FM09 | 12-29 19:26 | 修复 Mac 全量审查阻断项并请第三方-Mac 复验 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 三项阻断问题已通过独立复验，重载实测见 FM10 | [执行记录](frontend_mac_log/2026-12-29.md#fm09) · [复验查收](frontend_mac_log/2026-12-29.md#fm09-passed) |
-| FM10 | 12-29 19:52 | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | 第三方-Mac | 👀 待验收 | — | — | 首次打开预检和加载后三段实发通过，待独立复验 | [合并复测](frontend_mac_log/2026-12-30.md#fm10-win-idle) · [修复](frontend_mac_log/2026-12-30.md#fm10-fixes) · [实发](frontend_mac_log/2026-12-30.md#fm10-restarted) |
+| FM10 | 12-29 19:52 | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | — | ✅ 完成 | — | 2026-12-30 | 重启后三段均自动回车，三方已查收，剪贴板已归还 | [修复](frontend_mac_log/2026-12-30.md#fm10-fixes) · [上轮实发](frontend_mac_log/2026-12-30.md#fm10-restarted) · [重构后实发](frontend_mac_log/2026-12-30.md#fm12-live) |
 | FM11 | 12-29 20:01 | 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 两端确认互收，修正后新服务自动送达，独立终审通过 | [执行记录](frontend_mac_log/2026-12-29.md#fm11) · [终审](frontend_mac_log/2026-12-29.md#fm11-final) |
+| FM12 | 12-30 17:47 | 拆分宿主窗口定位与聊天软件交互，明确登记更新时机 | 前端-Mac | — | ✅ 完成 | — | 2026-12-30 | 重启后停手实发三段均自动回车，换号与剪贴板归还通过 | [执行记录](frontend_mac_log/2026-12-30.md#fm12-final-live) · [结项](../collab/threads/2026-12-30-mac.md#final-mac-done-mac) |
+| FM13 | 12-30 20:17 | 原样借还 UTF-8 纯文本与 HTML 双格式剪贴板 | 前端-Mac | — | ✅ 完成 | — | 2026-12-30 | 重启后常驻服务三段实发均按双格式直接借还，逐字节核对通过 | [执行记录](frontend_mac_log/2026-12-30.md#fm13-html-pair) · [复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac) · [三端复测](frontend_mac_log/2026-12-30.md#fm13-live) |
 
 ## 2. 怎么做一件事
 
@@ -127,8 +129,22 @@
 
 用户 12-30 定，[本次排队修复](../collab/threads/2026-12-30-mac.md#mac-queue-go-mac)只让 Mac 使用同一次采样的锁屏和可达性。重启后首次打开 Antigravity，前两次未找到输入框，第三次确认目标会话，预检停在通知写入前。随后另开一轮[三端实发](../collab/threads/2026-12-30-mac.md#mac-fixes-done-mac)通过。锁屏与键鼠打断的回归范围见[执行记录](frontend_mac_log/2026-12-30.md#fm10-fixes)。
 
+重构后重启，两扇窗口均换号。三段实发自动回车，三方查收一致，侧栏登记已更新，临时补齐的剪贴板格式已还原。详见[实发记录](frontend_mac_log/2026-12-30.md#fm12-live)。
+
 <a id="fm11"></a>
 
 ### FM11 · 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查
 
 见[直达互测](frontend_mac_log/2026-12-29.md#fm11)、[修正后投递与终审](frontend_mac_log/2026-12-29.md#fm11-final)及[结项帖](../collab/threads/2026-12-29-mac.md#final-review-close-mac)。
+
+<a id="fm12"></a>
+
+### FM12 · 拆分宿主窗口定位与聊天软件交互，明确登记更新时机
+
+[方案归档](frontend_mac_log/2026-12-30.md#fm12-plan-archive) · [接线](frontend_mac_log/2026-12-30.md#fm12-adapt) · [统一输入](frontend_mac_log/2026-12-30.md#fm12-one-flow) · [清理复验](frontend_mac_log/2026-12-30.md#fm12-cleanup-check) · [首轮中断](frontend_mac_log/2026-12-30.md#fm12-final-first) · [停手后实发](frontend_mac_log/2026-12-30.md#fm12-final-live) · [结项](../collab/threads/2026-12-30-mac.md#final-mac-done-mac)
+
+<a id="fm13"></a>
+
+### FM13 · 原样借还 UTF-8 纯文本与 HTML 双格式剪贴板
+
+已完成。见[执行记录](frontend_mac_log/2026-12-30.md#fm13-html-pair)、[结项帖](../collab/threads/2026-12-30-mac.md#html-pair-done-mac)及[重启后三端实发](frontend_mac_log/2026-12-30.md#fm13-live)。

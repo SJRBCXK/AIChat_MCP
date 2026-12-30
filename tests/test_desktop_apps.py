@@ -10,10 +10,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from aichat_mcp import chatbox, hosts, native, rounds
+from aichat_mcp import adapter, chatbox, hosts, native, rounds
 from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.conversations import Caller
 from aichat_mcp.delivery import notify
+from aichat_mcp.system import ClipboardLoan, UserInput, Window
 from test_apps import fresh_settings, post  # noqa: F401  # 夹具
 from test_conversations import CALLERS, LINKS, ME, SAVED, desktop, home  # noqa: F401  # 夹具
 from test_notify import FakeDesktop
@@ -300,6 +301,105 @@ class SearchDesktop(FakeDesktop):
         self.actions.append("搜索:" + "+".join(names))
 
 
+@pytest.mark.parametrize("stage", ["命令", "搜索", "正文", "远程回写"])
+def test_clipboard_is_checked_at_the_paste_key(repo: Path, post: str, stage: str) -> None:  # noqa: F811
+    """最后一次查前台时换板。三种粘贴都不能带出别的程序的文字，同文回写则不应重试。"""
+    changed = False
+    pasted: list[str] = []
+
+    class Swap(SearchDesktop):
+        def foreground(self) -> int:
+            nonlocal changed
+            target = {"命令": ">", "搜索": "Target\n"}.get(stage, "[aichat:")
+            if not changed and self.clipboard.startswith(target):
+                changed = True
+                self.version += 1
+                if stage != "远程回写":
+                    self.clipboard = "外部内容"
+            return super().foreground()
+
+        def keys(self, *names: str) -> None:
+            if names == ("primary", "v"):
+                pasted.append(self.clipboard)
+            super().keys(*names)
+
+    desktop = Swap(repo.name)
+    if stage == "搜索":
+        desktop.apps = {"antigravity": {91: "Target"}}
+        register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+        desktop.apps["antigravity"][91], desktop.chats = "Other", ["Target"]
+    else:
+        register(repo, "第三方", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    result = notify(repo, "后端", "第三方", post, "核对剪贴板", trigger="user", desktop=desktop)
+    assert changed and "外部内容" not in pasted and "已发送" in result
+    assert len(desktop.sent) == 1 and "核对剪贴板" in desktop.sent[0]
+    assert desktop.actions.count("等空闲5") == (1 if stage == "远程回写" else 2)
+    assert desktop.clipboard == ("用户复制的" if stage == "远程回写" else "外部内容")
+
+
+@pytest.mark.parametrize("stage", ["命令", "搜索", "正文"])
+def test_same_window_cannot_change_conversation_during_clipboard_check(repo: Path, post: str, stage: str) -> None:  # noqa: F811
+    """读板时句柄不变、对话变了。命令、搜索词和通知都不能贴进新对话。"""
+    switched = False
+    target = {"命令": ">", "搜索": "Target\n", "正文": "[aichat:"}[stage]
+
+    class Switch(SearchDesktop):
+        def write_clipboard(self, text: str, version: int | None = None) -> int:
+            written = super().write_clipboard(text, version)
+            if text.startswith(target):
+                self.version += 1
+            return written
+
+        def read_clipboard(self) -> tuple[str | None, bool]:
+            nonlocal switched
+            if self.clipboard.startswith(target) and not switched:
+                switched = True
+                if stage == "搜索":
+                    self.apps["antigravity"][91] = "新对话"
+                else:
+                    self.open[11] = self.open[11].replace("写工具", "新对话")
+                self.in_palette, self.query, self.box = False, None, "草稿"
+            return super().read_clipboard()
+
+    desktop = Switch(repo.name)
+    if stage == "搜索":
+        desktop.apps = {"antigravity": {91: "Target"}}
+        register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+        desktop.apps["antigravity"][91] = "Other"
+    else:
+        register(repo, "第三方", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    with pytest.raises(ValueError, match="登记|切到"):
+        notify(repo, "后端", "第三方", post, "核对目标", trigger="user", desktop=desktop)
+    assert switched and desktop.box == "草稿" and not desktop.sent
+    assert desktop.clipboard == "用户复制的"
+
+
+def test_search_and_message_use_the_same_input_reader(repo: Path, post: str) -> None:  # noqa: F811
+    """能直接读控件时，搜索框、草稿检查和正文核验都不再全选复制，也不另借一次剪贴板。"""
+    reads: list[tuple[ClipboardLoan, bool, str]] = []
+
+    class Direct(SearchDesktop):
+        def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:
+            user.check()
+            assert window.hwnd == self.foreground() == 91
+            text = self.query if self.query is not None else self.box
+            reads.append((clipboard, self.query is not None, text))
+            return text
+
+    desktop = Direct(repo.name)
+    desktop.apps = {"antigravity": {91: "Target"}}
+    register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+    desktop.apps["antigravity"][91], desktop.chats = "Other", ["Target"]
+    assert "已发送" in notify(repo, "后端", "第三方", post, "核对读回", trigger="user", desktop=desktop)
+    assert len(desktop.sent) == 1 and desktop.clipboard == "用户复制的"
+    assert [(query, text) for _, query, text in reads] == [
+        (True, ""), (True, "Target"), (True, "Target"), (False, ""), (False, desktop.sent[0]),
+    ]
+    assert all(loan is reads[0][0] for loan, _, _ in reads)
+    assert not {"primary+a", "primary+c"}.intersection(desktop.raw_keys)
+    assert "搜索:primary+a" not in desktop.actions and "搜索:primary+c" not in desktop.actions
+
+
 def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
     repo: Path, post: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -312,7 +412,7 @@ def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
     desktop.apps["antigravity"][91] = title
     assert (mine().method, load_addresses(repo)["reviewer"].conversation) == ("desktop", "")
     for platform, told in (("darwin", "Mac 暂不能投递到这里"), ("win32", "重名")):  # 测试在三种系统上都跑，不能看本机是哪种
-        monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform=platform))
+        monkeypatch.setattr(adapter, "sys", SimpleNamespace(platform=platform))
         assert told in chatbox.registered(load_addresses(repo)["reviewer"])
     send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
     desktop.actions.clear()

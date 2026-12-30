@@ -4,11 +4,20 @@ Windows 实现位于 ``windows/``，Mac 实现位于 ``macos/``。单元测试�
 覆盖全部安全护栏分支。
 """
 
+from __future__ import annotations
+
 import sys
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib import import_module
-from typing import Any, Protocol
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+from aichat_mcp import i18n
+
+if TYPE_CHECKING:
+    from aichat_mcp.addresses import Address
 
 
 SYSTEMS = {"win32": "aichat_mcp.windows.desktop.Win32Desktop", "darwin": "aichat_mcp.macos.desktop.MacDesktop"}
@@ -16,6 +25,10 @@ SYSTEMS = {"win32": "aichat_mcp.windows.desktop.Win32Desktop", "darwin": "aichat
 
 class Interrupted(Exception):
     """投递途中检测到真人键鼠输入，用于中止本轮尝试并退让重试。"""
+
+
+class LostFocus(ValueError):
+    """前台已离开目标窗口，不能再往那里发键。"""
 
 
 class Busy(ValueError):
@@ -38,8 +51,16 @@ class Emptied(ValueError):
         self.version = version
 
 
+class KeysRefused(ValueError):
+    """系统明确没有接收任何按键。"""
+
+
+class PasteKeyError(ValueError):
+    """发出粘贴键时出错，无法排除已经粘贴。准备操作不算正文投递。"""
+
+
 class UnconfirmedPaste(ValueError):
-    """粘贴键已按下，无法再次确认收件会话。记作未回车且禁止重试。"""
+    """正文可能已粘贴，无法确认结果。记作未回车且禁止重试。"""
 
 
 @dataclass(frozen=True)
@@ -77,6 +98,19 @@ class UserInput(Protocol):
     def check(self) -> None:
         """每小步前调用：期间用户动过就抛 ``Interrupted``。"""
         ...
+
+
+class ClipboardLoan(Protocol):
+    """同一轮投递共用的剪贴板借用。操作方可以读写，但备份和归还只由流程负责。"""
+
+    @property
+    def changed(self) -> bool: ...
+
+    def check(self) -> None: ...
+
+    def put(self, text: str) -> None: ...
+
+    def take(self, user: UserInput) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -176,6 +210,107 @@ class Desktop(Protocol):
     def pause(self, seconds: float) -> None:
         """短暂等待界面响应或焦点落定。"""
         ...
+
+
+@runtime_checkable
+class InputReader(Protocol):
+    """可直接读控件的桌面。只返回本机核对用的文字；读不了或无法确认控件时抛错，不能当作空框。"""
+
+    def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str: ...
+
+
+@runtime_checkable
+class GuardedDesktop(InputReader, Protocol):
+    """能直接核对控件的桌面，自己提供这一轮的输入操作。只实现读框的，仍用键盘操作。"""
+
+    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> InputSession: ...
+
+
+WaitFor = Callable[[Window, str, Callable[[str], bool]], str]
+
+
+class ReturnableClipboard(ClipboardLoan, Protocol):
+    """一次借用只归还一次。"""
+
+    def give_back(self) -> bool: ...
+
+
+class InputSession(Protocol):
+    """一轮投递使用的输入操作。准备和按键由平台执行，重试、核验、归还和记账顺序由流程决定。"""
+
+    checks: int
+    interval: float
+
+    @property
+    def cleanup_warning(self) -> str: ...
+
+    def prepare(self, wait_for: WaitFor) -> Window:
+        """返回实际收件窗口。需要按名搜索时用同一次借用和等待回调。"""
+        ...
+
+    def read_input(self, window: Window) -> str: ...
+    def put(self, text: str) -> None: ...
+
+    def press(self, *keys: str, before: Callable[[], None]) -> None:
+        """粘贴前用 before 核对登记。回车前若还要操作菜单或控件，操作结束后也要再核对。
+
+        粘贴键可能已经生效时抛 UnconfirmedPaste，不能再让开重贴。
+        """
+        ...
+
+    def give_back(self) -> bool: ...
+
+    def on_unconfirmed(self) -> None:
+        """已粘贴但最终核验失败。需要平台专属提示时抛 UnconfirmedPaste，否则沿用公共提示。"""
+        ...
+
+
+def _check_focus(desktop: Desktop, user: UserInput, window: Window) -> None:
+    user.check()
+    if desktop.foreground() != window.hwnd:
+        raise LostFocus(i18n.tr("paste.lost_focus"))
+
+
+def press(desktop: Desktop, user: UserInput, window: Window, *names: str) -> None:
+    """每次发送按键前先确认用户没有接手，前台仍是预期窗口。"""
+    _check_focus(desktop, user, window)
+    desktop.keys(*names)
+
+
+LINGER = 3  # 粘贴可能已经发出，留几秒给异步读取剪贴板的输入框
+
+
+def paste(
+    desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window, *, before: Callable[[], None] | None = None,
+) -> None:
+    """先完成可能等待的剪贴板读取，再核对目标、真人输入和前台，最后只比版本号。"""
+    for _ in range(2):
+        clipboard.check()  # 同文回写需要打开剪贴板，等待期间可能已经切窗
+        if before is not None:
+            before()  # 窗口没变也可能换了对话
+        _check_focus(desktop, user, window)
+        if not clipboard.changed:  # 只读序列号，不打开剪贴板
+            break
+    else:
+        raise Interrupted  # 连续变化就退回空闲等待，不能在这里无限重查
+    try:
+        desktop.keys("primary", "v")
+    except KeysRefused:
+        raise
+    except (ValueError, OSError) as error:
+        desktop.pause(LINGER)
+        raise PasteKeyError(i18n.tr("paste.setup_failed")) from error
+
+
+def read_input(desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:
+    """读当前输入框。Windows 和原有假桌面仍走全选复制；控件读取一旦选定，失败也不再按键。"""
+    if isinstance(desktop, InputReader):
+        _check_focus(desktop, user, window)
+        return desktop.read_input(user, clipboard, window)
+
+    from aichat_mcp.windows.input import read_input as read_by_copy
+
+    return read_by_copy(desktop, user, clipboard, window)
 
 
 def current() -> Desktop | None:

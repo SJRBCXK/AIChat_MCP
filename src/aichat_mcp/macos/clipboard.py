@@ -15,6 +15,7 @@ _TEXT = {_UTF8: "utf-8", _WIDE: "utf-16", "public.utf16-plain-text": "utf-16-le"
 _RICH = {_UTF8, _WIDE, "public.rtf"}
 _CHROMIUM = {_UTF8, "org.chromium.internal.source-rfh-token", "org.chromium.source-url"}
 _PLAIN_TRIO = {_UTF8, "public.utf16-plain-text", "public.plain-text"}
+_HTML_PAIR = {_UTF8, "public.html"}
 _HTML = _PLAIN_TRIO | {"public.html"}
 _LIMIT = 1024 * 1024  # 文字及其附带格式每种至多 1 MiB
 _BMP = "com.microsoft.bmp"
@@ -79,8 +80,8 @@ def _snapshot(pb: int, *, mode: Literal["backup", "text", "link"] = "backup") ->
             limit = _BMP_LIMIT
         elif mode == "link" and names.keys() not in ({_UTF8}, _CHROMIUM):
             return None
-        elif names.keys() in (_PLAIN_TRIO, _HTML):
-            if mode != "backup":  # 三种纯文本表示及可选 HTML 只原样归还，不解析或认领为复制结果。
+        elif names.keys() in (_PLAIN_TRIO, _HTML_PAIR, _HTML):
+            if mode != "backup":  # 只按原格式和字节归还，不解析 HTML，也不作为输入框文字或菜单复制结果。
                 return None
         elif names.keys() not in (_RICH, _CHROMIUM) and not names.keys() <= _TEXT.keys():
             return None

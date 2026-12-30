@@ -3,9 +3,9 @@
 > 前端维护。执行记录见[索引](frontend_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 新事项按提出时间追加，编号不重用。「负责方」管整件事，「轮到」写下一步由谁处理。「排期」沿用前后端共同的执行顺序，未排期写「—」。[进度表](../progress.md)直接显示「进度／下一步」。详情归档到当日执行记录后，主表保留链接。
 
-**当前状态（2026-12-29）**　Intel Mac 已改用[系统 Python 3.14.3](frontend_log/2026-12-29.md#mac-system-python)，可从仓库外启动 MCP。[对话识别方式](frontend_log/2026-12-29.md#f03)已核对，[F02 第一节](#f02)主修饰键已通过[第三方复验](../collab/threads/2026-12-28.md#f02-primary-key-pass)。Mac 窗口投递真机已验 0/9。
+**当前状态（2026-12-30）**　[F07](#f07) 已按[复验意见](../collab/threads/2026-12-30.md#one-flow-order)补修读板期间切窗或换对话的误贴，待后端复核。
 
-**下一项**　[Antigravity 两处配置和测试已核对](../collab/threads/2026-12-28.md#antigravity-primary-checked)。待软件重启后，在下一次正常投递时核对侧栏快捷键。Mac 的九种位置另需真机验收。
+**下一项**　按[本轮分工](../collab/threads/2026-12-30.md#one-flow-go)，后端复核粘贴前的检查顺序、第三方验收后，等用户在场验证 Windows 真机。通过后交前端-Mac 接入定稿约定并清理旧入口。
 
 ## 1. 主表
 
@@ -17,6 +17,9 @@
 | F02 | 12-28 00:44 | macOS 桌面投递（承接 B07） | 前端 | 前端 | ⏸ 暂停 | — | — | 第一节复验通过，快捷键配置已核对。待重启后正常投递时验证侧栏，Mac 真机已验 0/9 | [详情](#f02) · [交接记录](frontend_log/2026-12-28.md#f02-handover) · [第一节](frontend_log/2026-12-28.md#f02-primary-keys) |
 | F03 | 12-29 11:31 | 核对 Mac 上 Codex 和 Antigravity 的对话与窗口识别方式 | 前端 | — | ✅ 完成 | — | 2026-12-29 | 只读调查完成，Antigravity 暂无已有对话可验 | [执行记录](frontend_log/2026-12-29.md#f03) |
 | F04 | 12-29 12:03 | 将项目和依赖同步到系统 Python 3.14.3 | 前端 | — | ✅ 完成 | — | 2026-12-29 | 38 个依赖版本一致，已验 MCP 握手和自检 | [执行记录](frontend_log/2026-12-29.md#mac-system-python) |
+| F05 | 12-30 18:50 | B29 第 2 步，桌面投递核验后才记住窗口 | 前端 | — | ✅ 完成 | — | 2026-12-30 | 后端核对通过，并发误停已在 F06 修复 | [详情](#f05) · [执行记录](frontend_log/2026-12-30.md#f05-verified-window) |
+| F06 | 12-30 19:12 | B29 第 3 步，拆分窗口选择、软件操作和输入框读回 | 前端 | — | ✅ 完成 | — | 2026-12-30 | 复验和 Windows 真机通过，已交 Mac | [详情](#f06) · [执行记录](frontend_log/2026-12-30.md#f06-adapters) |
+| F07 | 12-30 21:03 | B29 修复粘贴前换板与按键报错，统一桌面输入流程 | 前端 | 后端 | 👀 待验收 | — | — | 读板后重查目标和前台，197 项通过，27 项需 Mac，等后端复核 | [详情](#f07) · [执行记录](frontend_log/2026-12-30.md#f07-one-flow) · [补修](frontend_log/2026-12-30.md#f07-paste-order) |
 
 ## 2. 怎么做一件事
 
@@ -34,7 +37,7 @@
 
 ## 3. 架构
 
-模块归属见[六层架构表](../backend/backend_plan.md#3-架构)。前端在通信层用 `chatbox.py` 投递、用 `waiting.py` 等待桌面空闲。窗口识别用 `hosts.py` 和 `hosts/` 的配置，系统操作由 `system.py` 的 `Desktop` 约定。当前只有 Windows 实现 `win32.py`。工具层的 `doctor.py` 负责自检，文档层的 `progress.py` 汇总各方计划和往来帖。
+模块归属见[六层架构表](../backend/backend_plan.md#3-架构)。前端在通信层用 `chatbox.py` 投递、用 `waiting.py` 等待桌面空闲。`hosts.py` 只读选窗，`adapter.py` 按配置切换对话和聚焦，`system.py` 用 `InputSession` 统一每轮输入操作。两端实现在 `windows/` 和 `macos/`，B29 迁移期间保留 Mac 的 `paste_verified()`。工具层的 `doctor.py` 负责自检，文档层的 `progress.py` 汇总各方计划和往来帖。
 
 ## 4. 详情
 
@@ -65,3 +68,23 @@
 ### F04 · 将项目和依赖同步到系统 Python 3.14.3
 
 已完成，见[执行记录和客户端启动参数](frontend_log/2026-12-29.md#mac-system-python)。
+
+<a id="f05"></a>
+
+### F05 · B29 第 2 步，桌面投递核验后才记住窗口
+
+已完成，见[执行记录](frontend_log/2026-12-30.md#f05-verified-window)、[后端核对](../collab/threads/2026-12-30.md#adapters-step2-checked)和[并发修复](frontend_log/2026-12-30.md#f06-adapters)。
+
+<a id="f06"></a>
+
+### F06 · B29 第 3 步，拆分窗口选择、软件操作和输入框读回
+
+已完成，见[执行记录](frontend_log/2026-12-30.md#f06-adapters)、[第三方复验](../collab/threads/2026-12-30.md#adapters-pass)、[真机验证](../backend/backend_log/2026-12-30.md#b29-live)和[交接帖](../collab/threads/2026-12-30.md#adapters-to-mac)。
+
+<a id="f07"></a>
+
+### F07 · B29 修复粘贴前换板与按键报错，统一桌面输入流程
+
+- **起因**　写板和粘贴之间可能被其他程序换板。系统报错时，粘贴也可能已经生效。
+- **定下的事**　用户 12-30 定，按[确认帖](../collab/threads/2026-12-30.md#one-flow-go)先分别修复，再统一桌面输入流程。Mac 实现及旧入口的清理由前端-Mac 接手。
+- **验收**　三处各跑全套，复验换板、延迟读取、松键与记账，核对窗口模拟结果。后端核对、第三方验收及 Windows 真机通过后再交接。见[执行记录](frontend_log/2026-12-30.md#f07-one-flow)。

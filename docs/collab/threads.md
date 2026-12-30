@@ -60,6 +60,10 @@
 | `2026-12-30-plugin-loop` | 三家插件转一圈，验证改完后的互通 | 12-30 | [后端 · 通知](threads/2026-12-30.md#plugin-loop-start) | [后端 · 结项](threads/2026-12-30.md#plugin-loop-closing) |
 | `2026-12-30-idle-warm-loop` | Mac 插件加载后三段均自动回车，剪贴板已归还 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#idle-warm-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#idle-warm-done-mac) |
 | `2026-12-30-mac-fixes-loop` | 新版常驻服务三段均自动回车，原剪贴板逐段归还 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#mac-fixes-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#mac-fixes-done-mac) |
+| `2026-12-30-fm12-live-loop` | FM12 重启换号后三端实发与登记核验通过 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#fm12-live-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#fm12-live-done-mac) |
+| `2026-12-30-mac-html-pair` | 单项 UTF-8 与 HTML 双格式直接借还实发及复验通过 | 12-30 | [前端-Mac · 确认](threads/2026-12-30-mac.md#html-pair-go-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#html-pair-done-mac) |
+| `2026-12-30-fm13-live-loop` | FM12 补修及 FM13 重启后三段自动回车、双格式归还通过 | 12-30 | [前端-Mac · 通知](threads/2026-12-30-mac.md#fm13-live-start-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#fm13-live-done-mac) |
+| `2026-12-30-mac-window-match` | 多窗口定位与统一投递流程，Windows 和 Mac 实发通过 | 12-30 | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#final-mac-done-mac) |
 | `2026-12-30-win-idle` | mac 分支已合并，Windows 接上共用的等候规则；修好剪贴板、Claude 光标和链接开错项目 | 12-30 | [后端 · 交付](threads/2026-12-30.md#win-idle-delivery) | [后端 · 结项](threads/2026-12-30.md#win-idle-closing) |
 | `2026-12-30-agy-search` | Antigravity 桌面版用搜索框切到登记的对话（B28） | 12-30 | [后端 · 确认](threads/2026-12-30.md#agy-search-go) | [后端 · 结项](threads/2026-12-30.md#agy-search-closing) |
 | `2026-12-30-main-window-lock` | Claude 从独立窗口回到主窗口后，侧栏找不到窗口 | 12-30 | [后端 · 交付](threads/2026-12-30.md#main-window-lock) | [后端 · 结项](threads/2026-12-30.md#main-window-lock-closing) |
