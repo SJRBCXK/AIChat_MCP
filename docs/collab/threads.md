@@ -21,6 +21,7 @@
 | `2026-12-29-mac-full-review` | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [FM09 复验通过](threads/2026-12-29-mac.md#mac-review-passed-mac)，[回执](threads/2026-12-29-mac.md#mac-review-notify-blocked-mac)已通过 check 查收 | [前端-Mac · 通知](threads/2026-12-29-mac.md#mac-review-request-mac) |
 | `2026-12-29-roundtrip` | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [两份回执均已收到](threads/2026-12-29-mac.md#reload-result-mac)，发往 Antigravity 的自动投递待排查 | [前端-Mac · 通知](threads/2026-12-29-mac.md#reload-ag-mac) |
 | `2026-12-30-idle-loop` | 合入 win-idle 后 Mac 三端实发复测 | [首次预检和加载后三端实发通过](threads/2026-12-30-mac.md#mac-first-fixes-ready-mac)，待独立复验 | [前端-Mac · 通知](threads/2026-12-30-mac.md#idle-loop-start-mac) |
+| `2026-12-30-mac-window-match` | 多窗口定位回归与宿主、软件适配重构 | [用户确认 Windows 主导，Mac 等新接口交付后接入](threads/2026-12-30-mac.md#win-leads-adapters-mac) | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) |
 
 ## 已结束的主题
 
