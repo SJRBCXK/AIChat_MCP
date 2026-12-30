@@ -123,9 +123,7 @@ def test_session_input_and_reachability_guard_every_step(desktop: _Desktop, monk
         session["idle"] = 60.0
         user.wait_idle(5, desktop.now + 6)
         monkeypatch.setattr(desktop, "reachable", lambda: False)
-        assert user.interrupted
-        with pytest.raises(Interrupted):
-            user.check()
+        user.check()  # 放行后只看新的操作和锁屏
         with pytest.raises(Busy):
             user.wait_idle(5, desktop.now + 6)
 

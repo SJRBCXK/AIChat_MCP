@@ -4,7 +4,7 @@
 
 > 由工具从各方计划和往来帖汇总，不要手改；要改就改计划。合并时有冲突，随便留一边，下次会重新生成。
 
-**等你 0 件** · 各方在办 3 件 · 没开始 2 件 · 暂停 2 件 · 做完 34 件 · 取消 3 件
+**等你 0 件** · 各方在办 4 件 · 没开始 1 件 · 暂停 2 件 · 做完 35 件 · 取消 3 件
 
 ## 等你处理
 
@@ -14,7 +14,8 @@
 
 | 编号 | 事项 | 轮到 | 状态 | 进度／下一步 |
 | --- | --- | --- | --- | --- |
-| [B26](backend/backend_plan.md#b26) | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 前端 | 👀 待验收 | 后端代码和测试已写好，第三方查漏已处理，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已定稿，「前端-Mac」等 Mac 装好新版后在那边加 |
+| [B26](backend/backend_plan.md#b26) | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 前端 | 👀 待验收 | 后端代码和测试已写好，第三方查漏已处理，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已定稿；Mac 的三个角色已加，`mac` 分支已合并 |
+| [B27](backend/backend_plan.md#b27) | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 前端-Mac | 👀 待验收 | Windows 已通过：第三方复验、插件和桌面软件真机互通；等 Mac 拉取后真机复测 |
 | [FM04](frontend_mac/frontend_mac_plan.md#fm04) | 核对 Mac 上 VS Code 三家输入框与目标会话的对应关系 | 前端-Mac | 🔨 进行中 | 三个已登记会话实测相符，待验跨会话切换、同名与空白页对照 |
 | [FM10](frontend_mac/frontend_mac_plan.md#fm10) | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | 🔨 进行中 | 连续发键已修正，重载后待复核首次打开与直达自动回车 |
 
@@ -35,16 +36,17 @@
 
 | 编号 | 事项 | 完成日期 |
 | --- | --- | --- |
+| [R01](reviewer/reviewer_plan.md#r01) | 架构图标注六层和新分工 | 2026-12-30 |
 | [FM11](frontend_mac/frontend_mac_plan.md#fm11) | 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查 | 2026-12-29 |
 | [FM09](frontend_mac/frontend_mac_plan.md#fm09) | 修复 Mac 全量审查阻断项并请第三方-Mac 复验 | 2026-12-29 |
 | [FM08](frontend_mac/frontend_mac_plan.md#fm08) | 抽出共用等候规则，接入 Mac 硬件与会话活动采样 | 2026-12-29 |
 | [FM07](frontend_mac/frontend_mac_plan.md#fm07) | 重启后三端互发 hello world，验证 Codex 自动回车收件 | 2026-12-29 |
-| [FM06](frontend_mac/frontend_mac_plan.md#fm06) | 支持三个 VS Code 登记位置自动回车，验证 hello world 双回帖 | 2026-12-29 |
 
 ## 没结束的讨论
 
 | 主题 | 最后一帖 | 日期 |
 | --- | --- | --- |
+| mac 分支已合并，Windows 接上共用的等候规则 | [后端 · 通知](collab/threads/2026-12-30.md#win-idle-windows-done) | 2026-12-30 |
 | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [前端-Mac · 复验待修](collab/threads/2026-12-29-mac.md#reload-result-mac) | 2026-12-29 |
 | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [第三方-Mac · 通知](collab/threads/2026-12-29-mac.md#mac-review-notify-blocked-mac) | 2026-12-29 |
 | 先跑通 Mac 上的 VS Code 三家扩展，从项目标题识别开始 | [前端-Mac · 交付](collab/threads/2026-12-29-mac.md#activity-policy-ready-mac) | 2026-12-29 |

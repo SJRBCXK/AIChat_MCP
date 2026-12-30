@@ -14,10 +14,10 @@ from pathlib import Path
 
 from aichat_mcp import i18n, jobs, posts, rounds, router
 from aichat_mcp.addresses import load_addresses
-from aichat_mcp.chatbox import IDLE
+from aichat_mcp.idle import IDLE, Stillness
 from aichat_mcp.jobs import DONE, FAILED, POLL, RUNNING, STOPPED, WAITING, Job
 from aichat_mcp.project import find_role, in_project_language, read_roles, write_lock
-from aichat_mcp.system import Busy, Desktop, InUse, Unkeepable, current
+from aichat_mcp.system import ActivitySample, Busy, Desktop, InUse, Unkeepable, current
 
 LIMIT = 30 * 60  # 单条排队通知的最长等待时长（秒）
 AGAIN = 5  # 投递阶段遇忙后的退避间隔（秒）
@@ -95,14 +95,18 @@ class _Turn:
     def _rest(self, earliest: float, latest: float | None = None, changed: Callable[[], bool] = lambda: True) -> None:
         """设置退避窗口：至少等待 ``earliest`` 秒，满足 ``changed`` 条件或到达 ``latest`` 后允许再次尝试。"""
         now = time.time()
-        self._activity, self._still_since, self.moved = self._desktop.activity(), now, False
+        self._still, self.moved = Stillness(now), False
+        self._still.see(self._look(), now)
         self._earliest, self._latest, self._changed = now + earliest, now + (earliest if latest is None else latest), changed
 
+    def _look(self) -> ActivitySample:
+        return ActivitySample(self._desktop.activity(), None, reachable=self._desktop.reachable())  # 从开始排队算起
+
     def come(self) -> bool:
-        activity, now = self._desktop.activity(), time.time()
-        if activity != self._activity or not self._desktop.reachable():
-            self._activity, self._still_since, self.moved = activity, now, True
-        return now - self._still_since >= IDLE and now >= self._earliest and (self._changed() or now >= self._latest)
+        state, now = self._look(), time.time()
+        if self._still.see(state, now, restart=not state.reachable) or not state.reachable:
+            self.moved = True
+        return now - self._still.since >= IDLE and now >= self._earliest and (self._changed() or now >= self._latest)
 
     def put_off(self, reason: Busy | InUse | Unkeepable) -> None:
         """按阻塞原因调整下一次重试窗口；输入框非空达到上限时重新抛出以结束等待。"""

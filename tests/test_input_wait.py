@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aichat_mcp.system import ActivitySample, Busy, IdleWatcher, Interrupted
+from aichat_mcp.idle import IdleWatcher
+from aichat_mcp.system import ActivitySample, Busy, Interrupted
 
 
 class Clock:
@@ -50,6 +51,7 @@ def test_changed_generation_restarts_the_wait_and_disarms_the_old_sample(before:
 
 
 def test_held_and_unreachable_defer_but_lock_ends_the_delivery() -> None:
+    """放行前按着键、切不了窗口都不算停手。放行后切窗和按键是工具在做，这两样不算，只看新的操作和锁屏。"""
     for state in (ActivitySample(0, 30, held=True), ActivitySample(0, 30, reachable=False)):
         clock = Clock(state)
         with pytest.raises(Busy, match="忙"):
@@ -57,15 +59,38 @@ def test_held_and_unreachable_defer_but_lock_ends_the_delivery() -> None:
         assert clock.now == 2
         clock.sample = ActivitySample(0, 30)
         clock.watch.wait_idle(5, 8)
-        clock.sample = state
-        assert clock.watch.interrupted
-        with pytest.raises(Interrupted):
+        clock.sample = replace(state, idle_seconds=clock.sample.idle_seconds)
+        clock.watch.check()
+        assert not clock.watch.interrupted
+        clock.sample = replace(clock.sample, locked=True)
+        with pytest.raises(Interrupted):  # 还没粘贴的会重新等，那时再说锁屏；粘贴过的不能说成没有送
             clock.watch.check()
-        clock.sample = ActivitySample(0, 30, locked=True)
-        for action in (clock.watch.check, lambda: clock.watch.wait_idle(5, 20)):
-            with pytest.raises(ValueError, match="锁屏") as error:
-                action()
-            assert not isinstance(error.value, Busy)
+        with pytest.raises(ValueError, match="锁屏") as error:
+            clock.watch.wait_idle(5, 20)
+        assert not isinstance(error.value, Busy)
+
+
+def test_leaving_full_screen_starts_the_pause_again() -> None:
+    """放映、管理员确认刚结束时不能马上切窗，和排队时一样重新等满五秒。"""
+    clock = Clock(ActivitySample(0, 60, reachable=False))
+    with pytest.raises(Busy):
+        clock.watch.wait_idle(5, 3)
+    clock.sample = replace(clock.sample, reachable=True)
+    clock.watch.wait_idle(5, 20)
+    assert 7.8 <= clock.now < 8.21
+
+
+def test_unlocking_does_not_resume_the_delivery() -> None:
+    """放行后锁过屏，哪怕马上解锁，这一次也不再送。"""
+    clock = Clock(ActivitySample(0, 60))
+    clock.watch.wait_idle(5, 8)
+    clock.sample = replace(clock.sample, locked=True)
+    with pytest.raises(Interrupted):
+        clock.watch.check()
+    clock.sample = replace(clock.sample, locked=False)
+    with pytest.raises(ValueError, match="锁屏") as error:
+        clock.watch.wait_idle(5, 20)
+    assert not isinstance(error.value, Busy)
 
 
 def test_recent_input_without_a_counter_change_still_blocks_idle() -> None:

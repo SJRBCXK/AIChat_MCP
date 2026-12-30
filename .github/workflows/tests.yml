@@ -34,7 +34,7 @@ jobs:
 
   check:
     name: 类型和文档
-    runs-on: windows-latest # win32.py 只有按 Windows 检查才看得全
+    runs-on: windows-latest # windows/ 只有按 Windows 检查才看得全
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

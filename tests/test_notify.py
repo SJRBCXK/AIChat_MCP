@@ -310,7 +310,7 @@ def test_primary_shortcuts_in_palette_and_chat(repo: Path, post: str) -> None:
 def test_windows_primary_is_control(monkeypatch: pytest.MonkeyPatch) -> None:
     """截住系统发送前的事件，核对键码、顺序和本程序的标记，不向真实窗口发键。"""
     assert sys.platform == "win32"
-    from aichat_mcp import win32
+    from aichat_mcp.windows import desktop as win32
 
     events: list[win32.INPUT] = []
     monkeypatch.setattr(win32, "_send", events.extend)

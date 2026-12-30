@@ -321,7 +321,7 @@ def test_windows_of_a_desktop_app_do_not_name_the_project() -> None:
 @pytest.mark.skipif(sys.platform != "win32", reason="只有 Windows 这样查")
 def test_finding_who_started_us(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sys.platform == "win32"
-    from aichat_mcp import win32
+    from aichat_mcp.windows import desktop as win32
 
     me = os.getpid()
     assert win32._processes()[me][1].lower().startswith("python") and Path(win32._path(me)).is_file()

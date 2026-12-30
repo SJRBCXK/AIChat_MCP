@@ -81,14 +81,38 @@ def isolate() -> None:
     if here.value != name:
         sys.exit(NO_STATION)
     isolate.desktop = desktop  # type: ignore[attr-defined]
+    isolate.name = name  # type: ignore[attr-defined]
+
+
+def another_process(name: str) -> None:
+    """换一个 aichat 进程来备份：进到同一个窗口站，说出备份到的格式和画面。"""
+    assert sys.platform == "win32"
+    from ctypes import wintypes as w
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.OpenWindowStationW.restype = user32.OpenDesktopW.restype = w.HANDLE
+    user32.OpenWindowStationW.argtypes = [w.LPCWSTR, w.BOOL, w.DWORD]
+    user32.OpenDesktopW.argtypes = [w.LPCWSTR, w.DWORD, w.BOOL, w.DWORD]
+    user32.SetProcessWindowStation.argtypes = user32.SetThreadDesktop.argtypes = [w.HANDLE]
+    station = user32.OpenWindowStationW(name, False, 0x37F)
+    if not station or not user32.SetProcessWindowStation(station) or not user32.SetThreadDesktop(user32.OpenDesktopW("test", 0, False, 0x1FF)):
+        sys.exit("进不去同一个窗口站")
+    from aichat_mcp.windows.desktop import Win32Desktop
+
+    saved, _ = Win32Desktop().save_clipboard()
+    gdi32, bits = ctypes.WinDLL("gdi32"), ctypes.create_string_buffer(4096)
+    for kind, data in saved:
+        size = gdi32.GetBitmapBits(ctypes.c_void_p(data.copy()), 4096, bits) if kind == 2 else 0
+        print(kind, bits.raw[:size].hex())
 
 
 def check() -> None:
     assert sys.platform == "win32"
     isolate()
-    from aichat_mcp import win32
+    from aichat_mcp.windows import clipboard as win32
+    from aichat_mcp.windows.desktop import Win32Desktop
 
-    user32, gdi32, desktop = win32.user32, ctypes.WinDLL("gdi32"), win32.Win32Desktop()
+    user32, gdi32, desktop = win32.user32, ctypes.WinDLL("gdi32"), Win32Desktop()
     gdi32.CreateBitmap.restype = ctypes.c_void_p
     number = lambda kind: kind if isinstance(kind, int) else user32.RegisterClipboardFormatW(kind)  # noqa: E731
 
@@ -132,6 +156,21 @@ def check() -> None:
     desktop.restore_clipboard(saved)
     desktop.restore_clipboard(saved)  # 第一次没放好可以再放一次
     assert before[0] == (2, pixels) and look() == before, (before, look())
+
+    def seen_by_another() -> list[str]:
+        command = [sys.executable, "-X", "utf8", __file__, isolate.name]  # type: ignore[attr-defined]
+        result = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout.splitlines()
+
+    # 每家软件各开一个 aichat：这个还回去的图片，下一个也要读得到
+    assert f"2 {pixels.hex()}" in seen_by_another()
+    # 位图句柄已经失效，同一张图还有别的格式：用那份，不能说读不了
+    with win32._open_clipboard():
+        user32.EmptyClipboard()
+        assert user32.SetClipboardData(2, win32._copy_bitmap(gdi32.CreateBitmap(4, 3, 1, 32, pixels), win32.LR_CREATEDIBSECTION))
+        assert user32.SetClipboardData(8, win32._global_bytes(DIB))
+    assert [line.split()[0] for line in seen_by_another()][:1] == ["8"]
 
     win32.LARGEST = 1000
     for name, (items, reason) in LEFT_ALONE.items():
@@ -180,4 +219,7 @@ def check() -> None:
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    if len(sys.argv) > 1:
+        another_process(sys.argv[1])
+        sys.exit()
     check()

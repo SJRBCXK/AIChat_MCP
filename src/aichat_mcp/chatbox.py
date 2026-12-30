@@ -21,12 +21,10 @@ from typing import Protocol, runtime_checkable
 
 from aichat_mcp import hosts, i18n
 from aichat_mcp.addresses import Address, locate
+from aichat_mcp.idle import AGAIN_WAIT, IDLE, MAX_WAIT
 from aichat_mcp.system import Busy, Desktop, InUse, Interrupted, UnconfirmedPaste, Unkeepable, UserInput, Window
 
 CHANNEL = "chatbox"  # agents/ 里的位置用这个名字指到这里
-IDLE = 5  # 用户停手多久才算停手（秒）；想词时常会停 3 秒，太短会抢走窗口
-MAX_WAIT = 40  # 单次投递总等待上限（秒），避免超出 MCP 客户端工具调用超时；等不到就排队
-AGAIN_WAIT = 8  # 排队轮到时最多等多久（秒）：已经看过用户停手了，不行就让开，不占着桌面
 CHECKS, LINGER = 5, 3  # 粘贴后最多核对几次；都没读到时，再等多久（秒）才还剪贴板
 GIVE_BACK = 2  # 归还剪贴板最多试几次，每次遇到被占用会等 1 秒
 LEAVE = 3  # 标题看不出走没走时，等几个 0.5 秒
