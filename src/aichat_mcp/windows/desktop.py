@@ -15,7 +15,7 @@ from ctypes import wintypes as w
 from functools import cache
 
 from aichat_mcp import hosts, i18n
-from aichat_mcp.system import Busy, Seen, Window
+from aichat_mcp.system import Busy, KeysRefused, Seen, Window
 
 assert sys.platform == "win32"  # 放在下面几行前面，按别的系统检查类型时才不会往里看
 
@@ -324,8 +324,24 @@ def _key(code: int, flags: int) -> INPUT:
 
 
 def _send(items: list[INPUT]) -> None:
-    if user32.SendInput(len(items), (INPUT * len(items))(*items), ctypes.sizeof(INPUT)) != len(items):
-        raise ValueError(i18n.tr("win32.keys_refused"))
+    """单个鼠标事件，或一组按下、逆序松开的键盘事件。只补松键，不能重放按下。"""
+    size = ctypes.sizeof(INPUT)
+    count = len(items)
+    sent = user32.SendInput(count, (INPUT * count)(*items), size)
+    if sent == count:
+        return
+    if not sent:
+        raise KeysRefused(i18n.tr("win32.keys_refused"))
+
+    # 已送出的前缀里，按下阶段每个事件多按住一个键，松开阶段则少一个。
+    # 数组末尾正好是它们对应的松键事件。清理失败也不改变原按键可能已生效的事实。
+    held = min(sent, count - sent)
+    while held:
+        released = user32.SendInput(held, (INPUT * held)(*items[-held:]), size)
+        if not released:
+            break
+        held -= released
+    raise ValueError(i18n.tr("win32.keys_partial"))
 
 
 def _is_elevated(pid: int) -> bool | None:

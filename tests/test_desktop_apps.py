@@ -301,6 +301,79 @@ class SearchDesktop(FakeDesktop):
         self.actions.append("搜索:" + "+".join(names))
 
 
+@pytest.mark.parametrize("stage", ["命令", "搜索", "正文", "远程回写"])
+def test_clipboard_is_checked_at_the_paste_key(repo: Path, post: str, stage: str) -> None:  # noqa: F811
+    """最后一次查前台时换板。三种粘贴都不能带出别的程序的文字，同文回写则不应重试。"""
+    changed = False
+    pasted: list[str] = []
+
+    class Swap(SearchDesktop):
+        def foreground(self) -> int:
+            nonlocal changed
+            target = {"命令": ">", "搜索": "Target\n"}.get(stage, "[aichat:")
+            if not changed and self.clipboard.startswith(target):
+                changed = True
+                self.version += 1
+                if stage != "远程回写":
+                    self.clipboard = "外部内容"
+            return super().foreground()
+
+        def keys(self, *names: str) -> None:
+            if names == ("primary", "v"):
+                pasted.append(self.clipboard)
+            super().keys(*names)
+
+    desktop = Swap(repo.name)
+    if stage == "搜索":
+        desktop.apps = {"antigravity": {91: "Target"}}
+        register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+        desktop.apps["antigravity"][91], desktop.chats = "Other", ["Target"]
+    else:
+        register(repo, "第三方", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    result = notify(repo, "后端", "第三方", post, "核对剪贴板", trigger="user", desktop=desktop)
+    assert changed and "外部内容" not in pasted and "已发送" in result
+    assert len(desktop.sent) == 1 and "核对剪贴板" in desktop.sent[0]
+    assert desktop.actions.count("等空闲5") == (1 if stage == "远程回写" else 2)
+    assert desktop.clipboard == ("用户复制的" if stage == "远程回写" else "外部内容")
+
+
+@pytest.mark.parametrize("stage", ["命令", "搜索", "正文"])
+def test_same_window_cannot_change_conversation_during_clipboard_check(repo: Path, post: str, stage: str) -> None:  # noqa: F811
+    """读板时句柄不变、对话变了。命令、搜索词和通知都不能贴进新对话。"""
+    switched = False
+    target = {"命令": ">", "搜索": "Target\n", "正文": "[aichat:"}[stage]
+
+    class Switch(SearchDesktop):
+        def write_clipboard(self, text: str, version: int | None = None) -> int:
+            written = super().write_clipboard(text, version)
+            if text.startswith(target):
+                self.version += 1
+            return written
+
+        def read_clipboard(self) -> tuple[str | None, bool]:
+            nonlocal switched
+            if self.clipboard.startswith(target) and not switched:
+                switched = True
+                if stage == "搜索":
+                    self.apps["antigravity"][91] = "新对话"
+                else:
+                    self.open[11] = self.open[11].replace("写工具", "新对话")
+                self.in_palette, self.query, self.box = False, None, "草稿"
+            return super().read_clipboard()
+
+    desktop = Switch(repo.name)
+    if stage == "搜索":
+        desktop.apps = {"antigravity": {91: "Target"}}
+        register(repo, "第三方", "antigravity", method="desktop", auto_send=True, desktop=desktop)
+        desktop.apps["antigravity"][91] = "Other"
+    else:
+        register(repo, "第三方", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    with pytest.raises(ValueError, match="登记|切到"):
+        notify(repo, "后端", "第三方", post, "核对目标", trigger="user", desktop=desktop)
+    assert switched and desktop.box == "草稿" and not desktop.sent
+    assert desktop.clipboard == "用户复制的"
+
+
 def test_search_and_message_use_the_same_input_reader(repo: Path, post: str) -> None:  # noqa: F811
     """能直接读控件时，搜索框、草稿检查和正文核验都不再全选复制，也不另借一次剪贴板。"""
     reads: list[tuple[ClipboardLoan, bool, str]] = []

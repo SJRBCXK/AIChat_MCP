@@ -4,13 +4,20 @@ Windows 实现位于 ``windows/``，Mac 实现位于 ``macos/``。单元测试�
 覆盖全部安全护栏分支。
 """
 
+from __future__ import annotations
+
 import sys
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib import import_module
-from typing import Any, Protocol, runtime_checkable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from aichat_mcp import i18n
+
+if TYPE_CHECKING:
+    from aichat_mcp.addresses import Address
 
 
 SYSTEMS = {"win32": "aichat_mcp.windows.desktop.Win32Desktop", "darwin": "aichat_mcp.macos.desktop.MacDesktop"}
@@ -44,8 +51,16 @@ class Emptied(ValueError):
         self.version = version
 
 
+class KeysRefused(ValueError):
+    """系统明确没有接收任何按键。"""
+
+
+class PasteKeyError(ValueError):
+    """发出粘贴键时出错，无法排除已经粘贴。准备操作不算正文投递。"""
+
+
 class UnconfirmedPaste(ValueError):
-    """粘贴键已按下，无法再次确认收件会话。记作未回车且禁止重试。"""
+    """正文可能已粘贴，无法确认结果。记作未回车且禁止重试。"""
 
 
 @dataclass(frozen=True)
@@ -204,6 +219,71 @@ class InputReader(Protocol):
     def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str: ...
 
 
+@runtime_checkable
+class GuardedInput(ClipboardLoan, Protocol):
+    """原生控件和剪贴板共用一次借用。发键前在平台的最后核验点回调公共流程。"""
+
+    @property
+    def cleanup_warning(self) -> str: ...
+
+    def prepare(self) -> Window: ...
+    def press(self, *keys: str, before: Callable[[], None]) -> None: ...
+    def give_back(self) -> bool: ...
+    def unconfirmed(self) -> UnconfirmedPaste: ...
+
+
+@runtime_checkable
+class GuardedDesktop(InputReader, Protocol):
+    """显式选择受保护的输入操作。只实现读框能力的桌面仍走原来的流程。"""
+
+    def guarded_input(
+        self, repo: Path, address: Address, window: Window, user: UserInput, text: str,
+    ) -> InputSession | GuardedInput:
+        """新实现直接返回 InputSession。迁移期原来的 GuardedInput 由适配层转换。"""
+        ...
+
+
+WaitFor = Callable[[Window, str, Callable[[str], bool]], str]
+
+
+class ReturnableClipboard(ClipboardLoan, Protocol):
+    """一次借用只归还一次。"""
+
+    def give_back(self) -> bool: ...
+
+
+@runtime_checkable
+class InputSession(Protocol):
+    """一轮投递使用的输入操作。准备和按键由平台执行，重试、核验、归还和记账顺序由流程决定。"""
+
+    checks: int
+    interval: float
+    linger_on_error: bool
+
+    @property
+    def cleanup_warning(self) -> str: ...
+
+    def prepare(self, wait_for: WaitFor) -> Window:
+        """返回实际收件窗口。需要按名搜索时用同一次借用和等待回调。"""
+        ...
+
+    def read_input(self, window: Window) -> str: ...
+    def put(self, text: str) -> None: ...
+
+    def press(self, *keys: str, before: Callable[[], None]) -> None:
+        """粘贴前用 before 核对登记。回车前若还要操作菜单或控件，操作结束后也要再核对。
+
+        粘贴键可能已经生效时抛 UnconfirmedPaste，不能再让开重贴。
+        """
+        ...
+
+    def give_back(self) -> bool: ...
+
+    def on_unconfirmed(self) -> None:
+        """已粘贴但最终核验失败。需要平台专属提示时抛 UnconfirmedPaste，否则沿用公共提示。"""
+        ...
+
+
 def _check_focus(desktop: Desktop, user: UserInput, window: Window) -> None:
     user.check()
     if desktop.foreground() != window.hwnd:
@@ -214,6 +294,31 @@ def press(desktop: Desktop, user: UserInput, window: Window, *names: str) -> Non
     """每次发送按键前先确认用户没有接手，前台仍是预期窗口。"""
     _check_focus(desktop, user, window)
     desktop.keys(*names)
+
+
+LINGER = 3  # 粘贴可能已经发出，留几秒给异步读取剪贴板的输入框
+
+
+def paste(
+    desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window, *, before: Callable[[], None] | None = None,
+) -> None:
+    """先完成可能等待的剪贴板读取，再核对目标、真人输入和前台，最后只比版本号。"""
+    for _ in range(2):
+        clipboard.check()  # 同文回写需要打开剪贴板，等待期间可能已经切窗
+        if before is not None:
+            before()  # 窗口没变也可能换了对话
+        _check_focus(desktop, user, window)
+        if not clipboard.changed:  # 只读序列号，不打开剪贴板
+            break
+    else:
+        raise Interrupted  # 连续变化就退回空闲等待，不能在这里无限重查
+    try:
+        desktop.keys("primary", "v")
+    except KeysRefused:
+        raise
+    except (ValueError, OSError) as error:
+        desktop.pause(LINGER)
+        raise PasteKeyError(i18n.tr("paste.setup_failed")) from error
 
 
 def read_input(desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:

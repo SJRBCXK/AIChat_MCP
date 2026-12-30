@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from aichat_mcp import delivery, rounds
+from aichat_mcp import adapter, chatbox, delivery, rounds, system
 from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.records import new_post
 from aichat_mcp.system import Emptied, Interrupted, Seen, Window
@@ -426,10 +426,150 @@ def test_a_suggestion_in_the_empty_box_is_not_accepted(repo: Path, desktop: Fake
         assert desktop.suggestion not in "".join([*desktop.sent, desktop.box]), step
 
 
+@pytest.mark.parametrize("direct", [False, True])
+def test_guarded_input_shares_delivery_and_keeps_native_checks(repo: Path, post: str, direct: bool) -> None:
+    """同时有两种入口时只走新流程。原生读框要收到同一次借用，清理警告在归还后才有。"""
+    assert adapter.GuardedDesktop is system.GuardedDesktop and adapter.GuardedInput is system.GuardedInput
+    events: list[str] = []
+
+    class Native(chatbox._BorrowedClipboard):
+        cleanup_warning = ""
+
+        def prepare(self) -> Window:
+            desktop.activate(11)
+            return Window(11, desktop.open[11])
+
+        def press(self, *keys: str, before: Callable[[], None]) -> None:
+            before()
+            events.append("+".join(keys))
+            desktop.keys(*keys)
+
+        def give_back(self) -> bool:
+            events.append("还")
+            self.cleanup_warning = "控件清理提示"
+            return super().give_back()
+
+        def unconfirmed(self) -> system.UnconfirmedPaste:
+            return system.UnconfirmedPaste("原生会话无法确认")
+
+    class Current(Native):
+        checks, interval, linger_on_error = 10, 0.25, True
+
+        def prepare(self, wait_for: system.WaitFor | None = None) -> Window:
+            assert wait_for is not None  # 新约定直接进入流程，不套旧接口转换
+            return super().prepare()
+
+        def read_input(self, window: Window) -> str:
+            return desktop.read_input(desktop, self, window)
+
+        def on_unconfirmed(self) -> None:
+            raise self.unconfirmed()
+
+    class Both(FakeDesktop):
+        loan: Native
+
+        def guarded_input(self, *args: object) -> Native:
+            if not events:
+                events.append("退让")
+                raise Interrupted
+            self.loan = Current(self) if direct else Native(self)
+            return self.loan
+
+        def paste_verified(self, *args: object, **kwargs: object) -> None:
+            pytest.fail("不能重复走旧入口")
+
+        def read_input(self, user: system.UserInput, clipboard: system.ClipboardLoan, window: Window) -> str:
+            assert clipboard is self.loan and window.hwnd == self.front
+            if self.box and interrupt:
+                raise Interrupted
+            return self.box
+
+        def pause(self, seconds: float) -> None:
+            events.append(str(seconds))
+
+    for interrupt in (False, True):
+        events.clear()
+        desktop = Both(repo.name)
+        address = register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+        send = partial(chatbox.send, repo, address, post, MARK, record=lambda auto: events.append(str(auto)), desktop=desktop)
+        if interrupt:
+            with pytest.raises(system.UnconfirmedPaste, match="原生会话无法确认.*控件清理提示"):
+                send()
+        else:
+            assert "控件清理提示" in send() and desktop.sent == [MARK]
+        assert events == ["退让", "primary+v", "0.25", "3" if interrupt else "enter", "还", str(not interrupt)]
+        assert desktop.clipboard == "用户复制的"
+
+
 def test_auto_send_is_a_switch(repo: Path, desktop: FakeDesktop, post: str) -> None:
     register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
     assert "已发送" in notify(repo, "前端", "后端", post, "看下", desktop=desktop)
     assert desktop.actions[-1] == "enter" and len(desktop.sent) == 1
+
+
+def test_failed_paste_is_recorded_only_if_the_notice_may_have_landed(repo: Path, post: str) -> None:
+    """系统可能已送出按键才报错。给延迟读取留出时间，只有正文可能已贴时记一次未回车。"""
+    for stage in ("延迟", "已贴", "归还失败", "命令", "拒绝"):
+        calls: list[bool] = []
+        pauses: list[float] = []
+
+        class Broken(FakeDesktop):
+            def keys(self, *names: str) -> None:
+                if names != ("primary", "v") or self.in_palette != (stage == "命令"):
+                    return super().keys(*names)
+                if stage == "拒绝":
+                    raise system.KeysRefused("系统没有接受按键")
+                super().keys(*names)
+                raise ValueError("键已生效，接口报错")
+
+            def pause(self, seconds: float) -> None:
+                if seconds == 3:
+                    pauses.append(seconds)
+                super().pause(seconds)
+
+        desktop = Broken(repo.name)
+        desktop.late = 2 if stage == "延迟" else 0
+        desktop.stuck = stage == "归还失败"
+        address = register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+        with pytest.raises(ValueError) as exc:
+            chatbox.send(repo, address, post, MARK, record=lambda auto: calls.append(auto), desktop=desktop)
+        maybe = stage not in ("命令", "拒绝")
+        assert calls == ([False] if maybe else []), stage
+        assert pauses == ([] if stage == "拒绝" else [3]), stage
+        assert desktop.box == (MARK if maybe else "") and not desktop.sent
+        assert desktop.raw_keys.count("primary+v") == (2 if maybe else 1)
+        assert desktop.clipboard == (MARK if desktop.stuck else "用户复制的")
+        if maybe:
+            assert isinstance(exc.value, system.UnconfirmedPaste)
+            assert "不确定" in str(exc.value) and "不要重复通知" in str(exc.value)
+            assert ("没能放回去" in str(exc.value)) == desktop.stuck
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="只在 Windows 模拟 SendInput 的返回值")
+def test_windows_releases_only_keys_still_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """拦住所有系统调用。部分送出只补松键，连清理都失败时也不能把原按键当成已拒绝。"""
+    assert sys.platform == "win32"
+    from aichat_mcp.windows import desktop as win32
+
+    ctrl, v = win32.VK["ctrl"], ord("V")
+    sent: list[list[tuple[int, int]]] = []
+
+    def simulate(count: int, items: list[win32.INPUT], size: int) -> int:
+        sent.append([(item.u.ki.wVk, item.u.ki.dwFlags) for item in items])
+        assert all(item.u.ki.dwExtraInfo == win32.OURS for item in items)
+        return accepted if len(sent) == 1 else 0
+
+    monkeypatch.setattr(win32.user32, "SendInput", simulate)
+    for accepted, release in ((0, []), (1, [ctrl]), (2, [v, ctrl]), (3, [ctrl]), (4, [])):
+        sent.clear()
+        if accepted == 4:
+            win32.Win32Desktop().keys("primary", "v")
+        else:
+            with pytest.raises(ValueError) as exc:
+                win32.Win32Desktop().keys("primary", "v")
+            assert isinstance(exc.value, system.KeysRefused) == (accepted == 0)
+        assert len(sent[0]) == 4
+        assert sent[1:] == ([[(key, win32.KEYEVENTF_KEYUP) for key in release]] if release else [])
 
 
 def test_an_error_on_enter_is_not_called_unsent(repo: Path, desktop: FakeDesktop, post: str) -> None:
@@ -766,6 +906,40 @@ def test_a_failed_write_or_a_late_copy_never_loses_the_clipboard(repo: Path, des
     desktop.restore_clipboard = emptied  # type: ignore[method-assign]
     desktop.on_restore = lambda: busy()
     assert "没能" in send() and desktop.clipboard == ""
+
+
+@pytest.mark.parametrize("clicked", [False, True], ids=["focus-stolen", "user-click"])
+def test_focus_is_rechecked_after_reading_a_clipboard_echo(repo: Path, post: str, clicked: bool) -> None:
+    """核实同文回写时切走前台。失焦就停，用户点击则等空闲后重新定位，两种情况都不向别处发键。"""
+    moved = False
+    recorded: list[bool] = []
+
+    class Echo(FakeDesktop):
+        def write_clipboard(self, text: str, version: int | None = None) -> int:
+            written = super().write_clipboard(text, version)
+            if text == MARK and not moved:
+                self.version += 1  # 远程软件写回同一段正文，迫使粘贴前重新读板
+            return written
+
+        def read_clipboard(self) -> tuple[str | None, bool]:
+            nonlocal moved
+            if self.clipboard == MARK and not moved:
+                moved = True
+                self.front, self.touched = 13, clicked
+            return super().read_clipboard()
+
+    desktop = Echo(repo.name)
+    address = register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+    send = partial(chatbox.send, repo, address, post, MARK, record=lambda auto: recorded.append(auto), desktop=desktop)
+    if clicked:
+        assert "已发送" in send()
+    else:
+        with pytest.raises(system.LostFocus):
+            send()
+    assert moved and not desktop.stray and not desktop.box
+    assert desktop.actions.count("等空闲5") == (2 if clicked else 1)
+    assert desktop.sent == ([MARK] if clicked else []) and recorded == ([True] if clicked else [])
+    assert desktop.clipboard == "用户复制的"
 
 
 def test_gives_up_when_clipboard_keeps_changing(repo: Path, desktop: FakeDesktop, post: str, monkeypatch: pytest.MonkeyPatch) -> None:

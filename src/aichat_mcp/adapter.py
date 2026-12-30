@@ -15,27 +15,81 @@ LEAVE = 3  # 标题看不出走没走时，等几个 0.5 秒
 SETTLE, TRIES = 2.5, 10  # 打开链接后先等多久（秒），再查几次有没有切到，每次隔 0.5 秒
 
 
-WaitFor = Callable[[Window, str, Callable[[str], bool]], str]
+# Mac 端迁移期间保留原导入名，避免平台实现反向依赖新流程。
+GuardedInput = system.GuardedInput
+GuardedDesktop = system.GuardedDesktop
+WaitFor = system.WaitFor
 
 
 @runtime_checkable
-class GuardedInput(ClipboardLoan, Protocol):
-    """原生控件和剪贴板共用一次借用。发键前在平台的最后核验点回调公共流程。"""
+class _VerifiedPaste(Protocol):
+    """可直接核对控件的桌面独立处理剪贴板。返回读回、归还和实际回车结果，粘贴后不能再重试。"""
+
+    def paste_verified(
+        self, address: Address, window: Window, user: UserInput, text: str, *, project: str,
+    ) -> tuple[bool, bool, bool]: ...
+
+
+def legacy_paste(desktop: Desktop) -> _VerifiedPaste | None:
+    """过渡期只给尚未接入原生核验的旧桌面使用，不能在新流程失败后回退。"""
+    if isinstance(desktop, GuardedDesktop):
+        return None
+    return desktop if isinstance(desktop, _VerifiedPaste) else None
+
+
+class _NativeInput:
+    """把现有原生控件接口接到公共流程，原生读框仍要看到它创建的那份借用。"""
+
+    checks, interval = 10, 0.25
+    linger_on_error = True
+
+    def __init__(self, desktop: Desktop, user: UserInput, controls: GuardedInput) -> None:
+        self.desktop, self.user, self.controls = desktop, user, controls
+
+    def prepare(self, wait_for: WaitFor) -> Window:
+        return self.controls.prepare()
+
+    def read_input(self, window: Window) -> str:
+        return system.read_input(self.desktop, self.user, self.controls, window)
+
+    def put(self, text: str) -> None:
+        self.controls.put(text)
+
+    def press(self, *keys: str, before: Callable[[], None]) -> None:
+        self.controls.press(*keys, before=before)
+
+    def give_back(self) -> bool:
+        return self.controls.give_back()
 
     @property
-    def cleanup_warning(self) -> str: ...
+    def cleanup_warning(self) -> str:
+        return self.controls.cleanup_warning
 
-    def prepare(self) -> Window: ...
-    def press(self, *keys: str, before: Callable[[], None]) -> None: ...
-    def give_back(self) -> bool: ...
-    def unconfirmed(self) -> system.UnconfirmedPaste: ...
+    def on_unconfirmed(self) -> None:
+        raise self.controls.unconfirmed()
 
 
-@runtime_checkable
-class GuardedDesktop(system.InputReader, Protocol):
-    """显式选择受保护的输入操作。只实现读框能力的桌面仍走原来的流程。"""
+def begin_input(
+    repo: Path, desktop: Desktop, user: UserInput, address: Address, window: Window | None, text: str,
+    *, borrow: Callable[[Desktop], system.ReturnableClipboard],
+) -> system.InputSession:
+    """每轮只选一次输入方式，等用户停手后才借剪贴板。"""
+    if isinstance(desktop, GuardedDesktop):
+        if not window:
+            raise ValueError(i18n.tr("mac.unsupported"))
+        controls = desktop.guarded_input(repo, address, window, user, text)
+        if isinstance(controls, system.InputSession):
+            return controls
+        return _NativeInput(desktop, user, controls)
 
-    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> GuardedInput: ...
+    from aichat_mcp.windows.input import KeyboardInput
+
+    clipboard = borrow(desktop)
+
+    def select(wait_for: WaitFor) -> Window:
+        return prepare(repo, desktop, user, clipboard, address, window, wait_for=wait_for)
+
+    return KeyboardInput(desktop, user, clipboard, address.name, select)
 
 
 def registered(address: Address) -> str:
@@ -76,8 +130,6 @@ def prepare(
     *, wait_for: WaitFor,
 ) -> Window:
     """按登记的位置切到对话、放好光标，返回实际窗口。搜索词和通知共用一份剪贴板和等待规则。"""
-    if isinstance(clipboard, GuardedInput):
-        return clipboard.prepare()
     window = window or _bring_out(desktop, user, address)
     user.check()
     desktop.activate(window.hwnd)
@@ -122,9 +174,12 @@ def _search_conversation(
         raise ValueError(not_found)
     not_open = i18n.tr("paste.search_not_open", name=address.name, host=host, title=address.title)
 
-    def press(*names: str) -> None:
+    def check_title() -> None:
         if title() != before:  # 软件自己换了对话，那边的草稿不能动
             raise ValueError(not_open)
+
+    def press(*names: str) -> None:
+        check_title()
         system.press(desktop, user, window, *names)
 
     def in_the_box() -> bool:
@@ -136,7 +191,7 @@ def _search_conversation(
     if system.read_input(desktop, user, clipboard, window):  # 刚打开的搜索框是空的，有字就是草稿
         raise ValueError(not_open)
     clipboard.put(name + "\n")
-    press("primary", "v")
+    system.paste(desktop, user, clipboard, window, before=check_title)
     try:
         found = wait_for(window, name + "\n", lambda text: text in (name, name + "\n"))
         if found == name + "\n":  # 贴进了输入框，原来是空的，清掉不会动到用户的字；用删除键，不碰剪贴板
@@ -165,7 +220,7 @@ def focus(desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, address: 
     """按位置设置依次运行聚焦命令和快捷键。命令面板的回车不代表发送通知。"""
     if command := address.place.get("command"):  # 没写的，窗口激活后光标自己会回到输入框
         confirm_title(desktop, address, window)  # 显示着代码文件时，有的命令会把选中的代码带进输入框
-        _run_command(desktop, user, clipboard, window, command)
+        _run_command(desktop, user, clipboard, address, window, command)
     if then := address.place.get("then"):
         system.press(desktop, user, window, *then)
         desktop.pause(0.8)
@@ -288,14 +343,14 @@ def _open_conversation(desktop: Desktop, user: UserInput, address: Address, wind
 
 
 def _run_command(
-    desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, window: Window, command: str
+    desktop: Desktop, user: UserInput, clipboard: ClipboardLoan, address: Address, window: Window, command: str
 ) -> None:
     """经由命令面板（``F1``）执行指定命令，避免依赖自定义快捷键并借剪贴板绕开中文输入法干扰。"""
     system.press(desktop, user, window, "f1")
     desktop.pause(0.4)
     system.press(desktop, user, window, "primary", "a")
     clipboard.put(">" + command)
-    system.press(desktop, user, window, "primary", "v")
+    system.paste(desktop, user, clipboard, window, before=lambda: confirm_title(desktop, address, window))
     desktop.pause(0.5)
     system.press(desktop, user, window, "enter")
     desktop.pause(0.8)
