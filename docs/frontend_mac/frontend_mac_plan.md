@@ -5,6 +5,8 @@
 
 **当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。[FM12](#fm12) 已完成统一投递流程迁移与核验。合入 `67f3f69` 后，[全量与模拟回归](frontend_mac_log/2026-12-30.md#fm12-cleanup-check)通过。首轮回程遇到[核对中断](frontend_mac_log/2026-12-30.md#fm12-final-first)，未自动回车。停手后另开一轮，[三个位置均自动回车且剪贴板逐段归还](frontend_mac_log/2026-12-30.md#fm12-final-live)。[FM13](#fm13) 双格式剪贴板直接借还已通过[独立复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)。
 
+**Mac CLI**　✅ 2026-12-30 完成，计入后端 [B05](../backend/backend_plan.md#b05)。三家独立 CLI 在 Intel Mac 上[互发、续接与停止均通过](frontend_mac_log/2026-12-30.md#b05-cli)。
+
 **下一项**　[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。Apple Silicon、远程输入、长按、锁屏和全屏放映仍待实测。
 
 ## 1. 主表

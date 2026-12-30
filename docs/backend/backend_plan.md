@@ -3,9 +3,9 @@
 > 后端维护。执行记录见[索引](backend_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置；编号稳定不重用；「排期」是两份计划共用的执行顺序，没排期的写「—」。「负责方」是对这件事负责的人，「轮到」是现在该动手的人，写角色名或「用户」；「进度／下一步」用一句话写清接下来要做什么，[进度表](../progress.md)会原样给用户看；「完成日期」写全年月日。长内容放「详情」，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。
+**当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。 [B05](#b05) 后台命令行已完成 Windows 和 Intel Mac 实机验收。
 
-**下一项**：[B29](#b29) 三层架构，四步都已接入，两处 Windows 风险已修，旧代码也已清掉，第三方复验和 Windows 真机都通过，等用户提交后 Mac 只测不改。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
+**下一项**：[B29](#b29) 三层架构，四步都已接入，两处 Windows 风险已修，旧代码也已清掉，第三方复验和 Windows 真机都通过，等用户提交后 Mac 只测不改。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。
 
 ## 1. 主表
 
@@ -17,7 +17,7 @@
 | B02 | 12-24 12:30 | `init`、`new`、`check` 三个 MCP 工具 | 后端 | — | ✅ 完成 | 1 | 2026-12-26 | 用户在 `MCP_TEST` 里实际用过；角色数量的问题转到 [B20](#b20) | [详情原文](backend_log/2026-12-26.md#b02-details) |
 | B03 | 12-24 12:30 | `register`、`notify`：登记回信地址，把通知送进对方聊天框 | 后端 | — | ✅ 完成 | 2 | 2026-12-26 | 三家都和后端真机互发成功 | [详情原文](backend_log/2026-12-26.md#b03-details) |
 | B04 | 12-24 16:27 | 发布前兼容：格式版本号、协议说明页、三系统自动测试 | 后端 | — | ✅ 完成 | 6 | 2026-12-24 | 三系统自动测试已通过，Mac 实机并到 B05 | [详情原文](backend_log/2026-12-24.md#b04-details) |
-| B05 | 12-24 16:27 | `cli` 送法：用命令行接着对方的会话发 | 后端 | — | ⏸ 暂停 | 4 | — | Windows 已通过，还差 Mac；用户的 Mac 上什么都没装，以后有合适的 Mac 再测 | [详情](#b05) |
+| B05 | 12-24 16:27 | `cli` 送法：用命令行接着对方的会话发 | 后端 | — | ✅ 完成 | 4 | 2026-12-30 | Windows 和 Intel Mac 三家 CLI 互发通过，Mac 另验原会话续接及停止 | [Windows](backend_log/2026-12-24.md#b05-cli) · [Mac](../frontend_mac/frontend_mac_log/2026-12-30.md#b05-cli) |
 | B06 | 12-24 16:27 | `desktop` 送法：各家桌面软件（先做 Windows） | 后端 | — | ✅ 完成 | 16 | 2026-12-26 | 三家桌面版和 Claude 普通对话都真机通过 | [详情原文](backend_log/2026-12-26.md#b06-details) · [用户决定](../collab/threads/2026-12-24.md#system-channel-cli-focus) |
 | B07 | 12-24 16:27 | macOS 上切窗口粘贴 | 前端 | — | ✖ 取消 | — | 2026-12-28 | 不是不做，整件转到前端的 [F02](../frontend/frontend_plan.md#f02) 继续 | [详情](#b07) · [用户决定](../collab/threads/2026-12-24.md#system-channel-cli-focus) |
 | B08 | 12-24 17:56 | 中英双语：语言包 | 后端 | — | ✅ 完成 | 3 | 2026-12-24 | 用户已验收 | [详情原文](backend_log/2026-12-24.md#b08-details) |
@@ -125,15 +125,7 @@
 
 ### B05 · `cli` 送法：用命令行接着对方的会话发
 
-**已有记录**：[Windows 上做完并真实互发过](backend_log/2026-12-24.md#b05-cli)，[已支持 `agy`](backend_log/2026-12-24.md#b05-agy)，[复验通过](../collab/threads/2026-12-24.md#cli-review-pass)，还差 Mac。
-
-- **起因**：不碰窗口和剪贴板，三个系统都能用；多个 Agent 协作也走这里。
-- **做什么**：建联时记下会话编号；通知时启动对方的命令行，马上返回，输出存到 `.collab/`。
-- **本机查到的命令**（12-24，已实测）：`claude -p --resume`、`codex exec resume`、`agy --conversation`。
-- **实验结果**：两边都能接着同一会话发；会话正开着时插话会丢，所以要用专门的会话；Claude 能只放行指定文件夹，Codex 拦不严，但只读可靠，见[记录](backend_log/2026-12-24.md#b05-experiments)。
-- **权限**（用户 12-24 定）：给足，能改文件、跑命令，危险操作由各家自带的审核把关；Antigravity 在 Windows 11 24H2 以前的系统上没有自动审核，直接放行命令。原先提的「默认只读、工具代发」不用了。
-- **防止停不下来**：连续自动通知 10 次就停下来问用户；用户随时可以用 `stop` 叫停。
-- **验收**：Claude、Codex 和 Antigravity 在 Windows、Mac 上各互发一次；用户在 Mac 上实际发帖、读帖一次，不需要 VS Code（12-24 从 B04 并过来）。
+已完成。见 [Windows 互发](backend_log/2026-12-24.md#b05-cli)、[Antigravity 接入](backend_log/2026-12-24.md#b05-agy)、[第三方复验](../collab/threads/2026-12-24.md#cli-review-pass)、[Intel Mac 实测及原计划归档](../frontend_mac/frontend_mac_log/2026-12-30.md#b05-cli)和[结项帖](../collab/threads/2026-12-30-mac.md#b05-cli-done-mac)。
 
 <a id="b06"></a>
 
@@ -151,17 +143,17 @@
 
 - **起因**：Mac 用户也想把通知送进聊天框。
 - **范围**（用户 12-26 指出）：Mac 上的 VS Code 插件和三家桌面软件都和 Windows 不一样，要逐个重新实测，不能照搬结果。
-- **谁来做**：用户的 2019 款 Intel Mac 上什么都没装、网络也难配，用户 12-26 定以后再说。需要较新的 Mac、装着这几款软件、会改 Python。
+- **实机环境** 12-30 已在 Intel Mac 上完成 [B05](#b05) 命令行验收。桌面投递进度见[前端-Mac 计划](../frontend_mac/frontend_mac_plan.md)。
 - **桌面版什么时候做**（用户 12-30 定）：VS Code 的三个位置已在 Intel Mac 上做完。M7～M9 等有 M 芯片的 Mac、用官方登录再做，先做 Claude；走第三方代理的登录方式先不支持。OpenAI 从 2027-01-15 起不再正式支持 Intel Mac 上的桌面版和 Codex。
 
 **Mac 上现在的情况**
 
 | 功能 | 状态 |
 | --- | --- |
-| `init`、`new`、`check`、进度表 | 12-24 的版本在 GitHub 的 Mac 机器上测试全部通过；之后的改动推送后会自动再跑，真 Mac 上没用过 |
-| `cli` 后台命令行 | 写了 Mac 的分支，三家都没有在真 Mac 上互发过，见 [B05](#b05) |
-| `doctor` 自检 | 按 Mac 写了，没有在真 Mac 上跑过 |
-| 往窗口里粘贴 | 没有实现。登记和通知时直接说明只支持 Windows，不会乱操作 |
+| `init`、`new`、`check`、进度表 | Intel Mac 实机已在独立测试项目完成初始化、发帖、查收和进度刷新 |
+| `cli` 后台命令行 | ✅ 完成。三家在 Intel Mac 上互发、续接和停止通过，见 [B05](#b05) |
+| `doctor` 自检 | 识别三条后台命令行登记，停止后正确提示等待用户开口 |
+| 往窗口里粘贴 | VS Code 三个位置已在 Intel Mac 上[实测通过](../frontend_mac/frontend_mac_log/2026-12-30.md#fm12-final-live)，桌面应用另行验收 |
 
 **九种登记位置**
 
@@ -211,7 +203,7 @@
 1. 用 Git 取下项目，或者整个文件夹拷过去；装 Python 3.12 或更新的版本。`.collab/` 是每台电脑自己的登记，不进 Git，也不要拷，到那边重新建联。
 2. `cd src`，运行 `python3 -m aichat_mcp doctor`。这一步不用装依赖、不用授权。按结果改对 `hosts/` 里的软件名和 `agents/` 里的路径。
 3. 回到项目根目录，运行 `python3 -m pip install -e ".[test]"`，再跑 `python3 -m pytest -q`。
-4. 试 [B05](#b05)：三家命令行各互发一次。
+4. [B05](#b05) 已在 Intel Mac 上完成。换机复测时用独立项目验证三家命令行互发、续接和停止。
 5. 写 `macos.py`，先通 VS Code，按 M1、M3、M5 的顺序，再做 M2、M4、M6。
 6. 最后做桌面软件，先 M7，因为用户最常用 Claude 普通对话，再做 M8、M9。
 

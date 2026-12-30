@@ -67,6 +67,7 @@
 | `2026-12-30-win-idle` | mac 分支已合并，Windows 接上共用的等候规则；修好剪贴板、Claude 光标和链接开错项目 | 12-30 | [后端 · 交付](threads/2026-12-30.md#win-idle-delivery) | [后端 · 结项](threads/2026-12-30.md#win-idle-closing) |
 | `2026-12-30-agy-search` | Antigravity 桌面版用搜索框切到登记的对话（B28） | 12-30 | [后端 · 确认](threads/2026-12-30.md#agy-search-go) | [后端 · 结项](threads/2026-12-30.md#agy-search-closing) |
 | `2026-12-30-main-window-lock` | Claude 从独立窗口回到主窗口后，侧栏找不到窗口 | 12-30 | [后端 · 交付](threads/2026-12-30.md#main-window-lock) | [后端 · 结项](threads/2026-12-30.md#main-window-lock-closing) |
+| `2026-12-30-b05-mac-cli` | B05 三家 CLI 在 Windows 和 Intel Mac 均已验收 | 12-30 | [前端-Mac · 确认](threads/2026-12-30-mac.md#b05-cli-go-mac) | [前端-Mac · 结项](threads/2026-12-30-mac.md#b05-cli-done-mac) |
 
 ## 按天的文件
 
