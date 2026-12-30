@@ -54,7 +54,7 @@ def sidebar(board: int, monkeypatch: pytest.MonkeyPatch):
     actions: list[str] = []
     editor = SimpleNamespace(
         user=user, guard=user.check, focus=user.check, refocus=user.check, require_empty=user.check,
-        ready_to_send=lambda: True, contains=lambda text: True,
+        ready_to_focus=lambda: True, ready_to_send=lambda: True, contains=lambda text: True,
     )
 
     def press(hwnd, *names, before):
@@ -118,6 +118,38 @@ def test_menu_does_not_claim_foreign_writes(board: int, sidebar) -> None:
             assert i18n.tr("mac.clipboard_changed") in str(err.value)
         assert not actions and desk._loan is None
         assert clipboard._snapshot(board) == {PLAIN: writes[-1].encode()}
+
+
+def test_interruption_during_sidebar_recheck_never_confirms_delivery(board: int, sidebar) -> None:
+    """粘贴后、再次复制编号前后均可被打断。原板只在仍属本次借用时归还。"""
+    desk, editor, actions, deliver = sidebar
+    newer = {PLAIN: b"new"}
+
+    def read_back(text):
+        if stage == "核对前":
+            editor.user.touched = True
+        return True
+
+    def copy(before, press):
+        before()
+        if not actions:
+            _put(board, {PLAIN: target.encode()})
+        else:
+            if stage == "外部复制":
+                _put(board, newer)
+            editor.user.touched = True
+
+    editor.contains, editor.copy_link = read_back, copy
+    for app, target in (("codex", LINK), ("antigravity", LINK.split("/")[-1])):
+        for stage in ("核对前", "核对中", "外部复制"):
+            actions.clear()
+            editor.user.touched = False
+            _put(board, RICH)
+            with pytest.raises(system.UnconfirmedPaste, match="请先核对会话和输入框") as error:
+                deliver(app)
+            assert "未回车" in str(error.value) and "不要直接发送或重复通知" in str(error.value)
+            assert actions == ["v"] and desk._loan is None
+            assert clipboard._snapshot(board) == (newer if stage == "外部复制" else RICH)
 
 
 def test_external_copy_respects_interruption_and_draft(board: int, sidebar, monkeypatch: pytest.MonkeyPatch) -> None:

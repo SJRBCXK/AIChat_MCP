@@ -3,9 +3,9 @@
 > 前端-Mac 维护。执行记录见[索引](frontend_mac_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置；编号稳定不重用；「排期」是各方计划共用的执行顺序，没排期的写「—」。「负责方」是对这件事负责的人，「轮到」是现在该动手的人，写角色名或「用户」；「进度／下一步」用一句话写清接下来要做什么，[进度表](../progress.md)会原样给用户看；「完成日期」写全年月日。长内容放「详情」，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-29）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。Intel Mac 实机的 M2、M3、M5 三个位置已有[双向回执](frontend_mac_log/2026-12-29.md#fm10)和[两插件直达记录](frontend_mac_log/2026-12-29.md#fm11)。三端保留自动回车。Mac 已接入[共用等候逻辑](frontend_mac_log/2026-12-29.md#fm08)，Windows 接线由主力电脑负责。[首轮审查阻断项](../reviews/2026-12-29/2026-12-29_mac_full_review_reverify.md)已关闭。连续发键修正后，新进程发往 Antigravity 的终审委托自动送达。[独立终审](../reviews/2026-12-29/2026-12-29_mac_final_review.md)通过，无代码阻断项。
+**当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。合入[共用等候规则](../collab/threads/2026-12-30.md#idle-layers-delivery)后，已修复 Mac 前台和排队漏看短暂锁屏、侧栏加载迟到及粘贴后打断提示。Intel Mac 重启后 Antigravity [首次打开预检](frontend_mac_log/2026-12-30.md#fm10-fixes)通过。插件加载后，[新版常驻服务三端实发](frontend_mac_log/2026-12-30.md#fm10-restarted)均自动回车并已查收，剪贴板逐段原样归还。
 
-**下一项**　[FM10](#fm10) 留待重载后复核 Claude Code 发往 Antigravity 的自动回车以及首次打开时的会话核对。远程输入、长按和全屏放映仍待实测。[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。
+**下一项**　[FM10](#fm10) 待独立复验[本轮修复](../collab/threads/2026-12-30-mac.md#mac-first-fixes-ready-mac)。首次打开直接实发、远程输入、长按、锁屏和全屏放映仍待实测。[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。
 
 ## 1. 主表
 
@@ -22,7 +22,7 @@
 | FM07 | 12-29 18:58 | 重启后三端互发 hello world，验证 Codex 自动回车收件 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 两端各回帖并通知 Codex 一次，四条投递记录已核对 | [执行记录](frontend_mac_log/2026-12-29.md#fm07) |
 | FM08 | 12-29 18:58 | 抽出共用等候规则，接入 Mac 硬件与会话活动采样 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | Mac 已接入，平台无关测试覆盖前台等候、排队接手和打断 | [执行记录](frontend_mac_log/2026-12-29.md#fm08) |
 | FM09 | 12-29 19:26 | 修复 Mac 全量审查阻断项并请第三方-Mac 复验 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 三项阻断问题已通过独立复验，重载实测见 FM10 | [执行记录](frontend_mac_log/2026-12-29.md#fm09) · [复验查收](frontend_mac_log/2026-12-29.md#fm09-passed) |
-| FM10 | 12-29 19:52 | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | 前端-Mac | 🔨 进行中 | — | — | 连续发键已修正，重载后待复核首次打开与直达自动回车 | [执行记录](frontend_mac_log/2026-12-29.md#fm10) |
+| FM10 | 12-29 19:52 | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | 第三方-Mac | 👀 待验收 | — | — | 首次打开预检和加载后三段实发通过，待独立复验 | [合并复测](frontend_mac_log/2026-12-30.md#fm10-win-idle) · [修复](frontend_mac_log/2026-12-30.md#fm10-fixes) · [实发](frontend_mac_log/2026-12-30.md#fm10-restarted) |
 | FM11 | 12-29 20:01 | 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 两端确认互收，修正后新服务自动送达，独立终审通过 | [执行记录](frontend_mac_log/2026-12-29.md#fm11) · [终审](frontend_mac_log/2026-12-29.md#fm11-final) |
 
 ## 2. 怎么做一件事
@@ -41,7 +41,7 @@
 
 ## 3. 架构
 
-沿用[现有分层](../backend/backend_plan.md#3-架构)。[系统接口](../../src/aichat_mcp/system.py)按平台延迟加载 Windows 或 [Mac 桌面](../../src/aichat_mcp/macos/desktop.py)。两者共用 [chatbox](../../src/aichat_mcp/chatbox.py) 的定位、空闲等待和记账，以及 [waiting](../../src/aichat_mcp/waiting.py) 的排队逻辑。Mac 子包按窗口、键鼠、剪贴板和网页控件拆分。宿主规则由 [hosts](../../src/aichat_mcp/hosts/README.md) 配置。命令行互发仍归后端 [B05](../backend/backend_plan.md#b05)。
+沿用[现有分层](../backend/backend_plan.md#3-架构)。[系统接口](../../src/aichat_mcp/system.py)按平台延迟加载 [Windows](../../src/aichat_mcp/windows/desktop.py) 或 [Mac 桌面](../../src/aichat_mcp/macos/desktop.py)。两者共用 [idle](../../src/aichat_mcp/idle.py) 的等候规则、[chatbox](../../src/aichat_mcp/chatbox.py) 的定位和记账，以及 [waiting](../../src/aichat_mcp/waiting.py) 的排队逻辑。Mac 子包按窗口、键鼠、剪贴板和网页控件拆分。宿主规则由 [hosts](../../src/aichat_mcp/hosts/README.md) 配置。命令行互发仍归后端 [B05](../backend/backend_plan.md#b05)。
 
 ### 开发与真机验收顺序
 
@@ -124,6 +124,8 @@
 ### FM10 · 重载后三端双向通知与剪贴板归还实机复核
 
 上轮[复验回执](../collab/threads/2026-12-29-mac.md#mac-review-notify-blocked-mac)被剪贴板保护拦下。用户 12-29 定，重启后按新帖分别复核 Codex 与 Antigravity、Claude Code 的往返。用普通登记通道，逐项对照收帖、自动回车、查收、队列和剪贴板状态，不重复通知。见[本轮结果](../collab/threads/2026-12-29-mac.md#reload-result-mac)。无人干预验收要求登记会话和空框核对通过后，只粘贴及回车一次，全程不需要额外操作。连续发键误打断的修正见 [FM11](#fm11)。
+
+用户 12-30 定，[本次排队修复](../collab/threads/2026-12-30-mac.md#mac-queue-go-mac)只让 Mac 使用同一次采样的锁屏和可达性。重启后首次打开 Antigravity，前两次未找到输入框，第三次确认目标会话，预检停在通知写入前。随后另开一轮[三端实发](../collab/threads/2026-12-30-mac.md#mac-fixes-done-mac)通过。锁屏与键鼠打断的回归范围见[执行记录](frontend_mac_log/2026-12-30.md#fm10-fixes)。
 
 <a id="fm11"></a>
 

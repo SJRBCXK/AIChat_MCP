@@ -1,12 +1,14 @@
 """Mac 的 VS Code 窗口投递。仅按显式登记的设置，核对完整通知后回车一次。"""
 
+from time import monotonic
+
 from aichat_mcp import apps, i18n
 from aichat_mcp.addresses import Address
 from aichat_mcp.macos import ax, paste_rules
 from aichat_mcp.macos.activity import Activity
 from aichat_mcp.macos.clipboard import Clipboard, _ExternalChange, _Loan
 from aichat_mcp.macos.webview import Editor
-from aichat_mcp.system import Interrupted, UnconfirmedPaste, Unkeepable, UserInput, Window
+from aichat_mcp.system import InUse, Interrupted, UnconfirmedPaste, Unkeepable, UserInput, Window
 
 
 def _rules(address: Address) -> dict:
@@ -69,6 +71,22 @@ class MacDesktop(ax.Windows, Activity, Clipboard):
             if self.clipboard_version() != version:
                 raise Interrupted
 
+        def wait_for_sidebar() -> None:
+            # 首次打开可能先出现首页或缺少按钮。只重读控件，每轮释放原生引用。
+            deadline = monotonic() + 4
+            while monotonic() < deadline:
+                check_board()
+                with ax.sample() as probe:
+                    ready = Editor(probe, window, address, user, spec, project).ready_to_focus()
+                check_board()
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    break
+                if ready:
+                    return
+                self.pause(min(remaining, 0.25))
+            raise ValueError(i18n.tr("mac.sidebar_loading"))
+
         borrowed = pasted = seen = entered = False
         failure: ValueError | Interrupted | None = None
         try:
@@ -81,6 +99,8 @@ class MacDesktop(ax.Windows, Activity, Clipboard):
                     check_board()
                     self.open_link(address.link)
                     self.pause(2.5)
+                    if spec.get("nested_frame"):
+                        wait_for_sidebar()
                 else:
                     self.pause(0.5)  # 独立弹窗只核对已登记的会话，避免链接激活主窗口
                 check_board()
@@ -113,10 +133,7 @@ class MacDesktop(ax.Windows, Activity, Clipboard):
                     # 侧栏换会话时可能复用同一个输入框和网页，再取一次当前编号。
                     if spec.get("copy"):
                         check_board()
-                        try:
-                            version = self._verify_copy(editor, version)
-                        except ValueError as error:
-                            raise UnconfirmedPaste(i18n.tr("mac.after_paste", reason=error)) from error
+                        version = self._verify_copy(editor, version)
 
                     def before_enter() -> None:
                         nonlocal entered
@@ -136,12 +153,20 @@ class MacDesktop(ax.Windows, Activity, Clipboard):
                 restored = not borrowed or self._restore(saved)
             finally:
                 self._loan = None
-        if failure is not None and (not pasted or isinstance(failure, UnconfirmedPaste)):
+        if failure is not None and seen and address.auto_send and spec.get("copy") and not entered:
+            # 第一次读回到回车前的末次检查之间，侧栏仍可能换会话。不得建议用户直接发送。
+            reason = str(failure)
+            if isinstance(failure, (Interrupted, InUse)) or reason == i18n.tr("paste.lost_focus"):
+                reason = i18n.tr("mac.recheck")  # 失焦和草稿原提示只适用于粘贴前。
+            result = i18n.tr("mac.after_paste", reason=reason)
+            if not restored:
+                result = i18n.tr("paste.not_given_back", result=result)
+            raise UnconfirmedPaste(result) from failure
+        if failure is not None and not pasted:
             if not restored:
                 # 真的写回失败时不能再借用残留内容。保留原始原因，阻止队列再次尝试。
-                kind = UnconfirmedPaste if pasted else ValueError
                 reason = str(failure) or i18n.tr("paste.interrupted")
-                raise kind(i18n.tr("paste.not_given_back", result=reason)) from failure
+                raise ValueError(i18n.tr("paste.not_given_back", result=reason)) from failure
             if isinstance(failure, _ExternalChange):
                 raise Interrupted from failure
             raise failure

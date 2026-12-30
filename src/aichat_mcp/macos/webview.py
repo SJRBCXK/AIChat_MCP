@@ -94,12 +94,14 @@ class Editor:
             classes=self._classes(item), ancestors=tuple(ancestors), pages=tuple(pages),
         ), page
 
-    def _candidate(self, view: hosts.WebviewFocus) -> bool:
+    def _candidate(self, view: hosts.WebviewFocus) -> hosts.WebviewEvidence | None:
         evidence = hosts.webview_evidence(self.address.place, self.address.conversation, view)
+        if self.spec.get("nested_frame"):
+            _require(evidence is not hosts.WebviewEvidence.DIFFERENT_ID)
         # 缺少编号时只允许用复制命令另行确认，明确不符的会话连焦点也不能切过去。
-        return evidence is hosts.WebviewEvidence.MATCHING_ID or (
-            evidence is hosts.WebviewEvidence.INPUT_ONLY and bool(self.spec.get("copy"))
-        )
+        if evidence is hosts.WebviewEvidence.MATCHING_ID or (evidence is hosts.WebviewEvidence.INPUT_ONLY and self.spec.get("copy")):
+            return evidence
+        return None
 
     def _check_session_button(self, marker: str) -> None:
         """空白页可残留旧网址。标题按钮必须仍在当前内页、唯一且启用。"""
@@ -128,7 +130,10 @@ class Editor:
         """每次重新核对身份、焦点和两层网页，切换中或旧控件失效均中止。"""
         self.guard()
         view, page = self._view(self.item)
-        _require(page and self._candidate(view))
+        evidence = self._candidate(view)
+        _require(page and evidence)
+        if self.spec.get("nested_frame"):
+            _require(evidence is hosts.WebviewEvidence.MATCHING_ID)
         if self.sample:
             _require(view == self.sample and ax.equal(page, self.page))
         self.sample, self.page = view, page
@@ -153,7 +158,7 @@ class Editor:
             remaining -= len(children)
             queue.extend((child, menu or role == "AXMenu") for child in children)
 
-    def focus(self) -> None:
+    def _find_input(self) -> tuple[Any, Any, hosts.WebviewEvidence] | None:
         self.guard()
         # 链接有时只把对应插件带到前台。此时只定位唯一匹配的可见输入框。
         items = []
@@ -166,10 +171,29 @@ class Editor:
                 continue
             view, page = self._view(obj)
             # 这里只挑选候选项，真正操作前必须读回实际焦点。
-            if page and self._candidate(replace(view, focused=True)):
-                items.append(obj)
-        _require(len(items) == 1)
-        self.item = items[0]
+            evidence = self._candidate(replace(view, focused=True))
+            if page and evidence:
+                items.append((obj, page, evidence))
+        _require(len(items) <= 1)
+        return items[0] if items else None
+
+    def ready_to_focus(self) -> bool:
+        """嵌套侧栏的首页也有输入框。只读检查目标内页，不在过渡页上聚焦或打开菜单。"""
+        found = self._find_input()
+        if not found or found[2] is not hosts.WebviewEvidence.MATCHING_ID or not self._current():
+            return False
+        self.page = found[1]
+        if self._send_enabled(loading=True) is None:
+            return False
+        return bool(self._menu(0, self.spec["copy"]["menu"], [], loading=True))
+
+    def focus(self) -> None:
+        found = self._find_input()
+        if not found:
+            raise ValueError(i18n.tr("mac.session"))
+        if self.spec.get("nested_frame"):
+            _require(found[2] is hosts.WebviewEvidence.MATCHING_ID)
+        self.item = found[0]
         self.refocus()
 
     def refocus(self) -> None:
@@ -182,7 +206,7 @@ class Editor:
             time.sleep(0.25)
         self.check()
 
-    def _send_enabled(self) -> bool | None:
+    def _send_enabled(self, *, loading: bool = False) -> bool | None:
         label = self.spec.get("send_button")
         attachments = tuple(self.spec.get("attachments", ()))
         remove = tuple(self.spec.get("attachment_actions", ()))
@@ -204,7 +228,7 @@ class Editor:
                     buttons.append(obj)
         if marker:
             _require(self.session_button and len(titles) == 1 and ax.equal(titles[0], self.session_button))
-        if not label:
+        if not label or (loading and not buttons):
             return None
         _require(len(buttons) == 1)
         return ax.flag(self.attr, buttons[0], "AXEnabled")
@@ -251,7 +275,7 @@ class Editor:
             obj = self.attr(obj, "AXParent", ax.element)
         return None
 
-    def _menu(self, level: int, labels: list[str], opened: list[Any]) -> Any:
+    def _menu(self, level: int, labels: list[str], opened: list[Any], *, loading: bool = False) -> Any:
         candidates, menus = [], []
         for obj, role, inside in self._walk(self.page):
             if role == "AXMenu":
@@ -263,7 +287,11 @@ class Editor:
             if level == 1 and not (ax.flag(self.attr, obj, "AXHasPopup") and ax.flag(self.attr, obj, "AXExpanded") is False):
                 continue
             candidates.append(obj)
-        _require(len(menus) == level and len(candidates) == 1 and ax.flag(self.attr, candidates[0], "AXEnabled"))
+        _require(len(menus) == level and len(candidates) <= 1)
+        if not candidates or not ax.flag(self.attr, candidates[0], "AXEnabled"):
+            if loading:
+                return None
+            raise ValueError(i18n.tr("mac.session"))
         if level:
             new = [menu for menu in menus if not any(ax.equal(menu, old) for old in opened)]
             parent = self._parent_menu(candidates[0])
