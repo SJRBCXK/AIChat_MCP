@@ -6,6 +6,7 @@ import sys
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -299,7 +300,9 @@ class SearchDesktop(FakeDesktop):
         self.actions.append("搜索:" + "+".join(names))
 
 
-def test_antigravity_on_the_desktop_is_found_by_name(repo: Path, post: str) -> None:  # noqa: F811
+def test_antigravity_on_the_desktop_is_found_by_name(  # noqa: F811
+    repo: Path, post: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """它没有能切到旧对话的链接，标题又只有截短的对话名：已经显示着就不搜，否则用搜索框切过去，标题对上才粘贴。"""
     title, desktop = "AIChat Tool Test Conversa...", SearchDesktop(repo.name)
     desktop.apps, desktop.launchers = {"antigravity": {91: "Antigravity"}}, ["language_server.exe", "Antigravity.exe"]
@@ -308,7 +311,9 @@ def test_antigravity_on_the_desktop_is_found_by_name(repo: Path, post: str) -> N
         mine()
     desktop.apps["antigravity"][91] = title
     assert (mine().method, load_addresses(repo)["reviewer"].conversation) == ("desktop", "")
-    assert "重名" in chatbox.registered(load_addresses(repo)["reviewer"])
+    for platform, told in (("darwin", "Mac 暂不能投递到这里"), ("win32", "重名")):  # 测试在三种系统上都跑，不能看本机是哪种
+        monkeypatch.setattr(chatbox, "sys", SimpleNamespace(platform=platform))
+        assert told in chatbox.registered(load_addresses(repo)["reviewer"])
     send = lambda: notify(repo, "后端", "第三方", post, "看下", trigger="user", desktop=desktop)  # noqa: E731
     desktop.actions.clear()
     assert "已发送" in send() and desktop.actions[:3] == ["等空闲5", "切到91", "ctrl+l"]
