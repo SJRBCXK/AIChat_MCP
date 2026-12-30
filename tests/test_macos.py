@@ -1,5 +1,6 @@
 """macOS 的 VS Code 主窗口。各平台都用临时项目和假桌面，不碰真实会话。"""
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -88,48 +89,63 @@ MAIN = "vscode-file://vscode-app/Code/out/vs/code/electron-browser/workbench/wor
 
 def test_mac_notify_records_enter_once(repo: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     """按实际回车结果记账。已粘贴时无论读回、回车或归还是否成功都不再尝试。"""
-    class Verified(FakeDesktop):
-        outcome: tuple[bool, bool, bool] = (True, True, False)
+    class Input(chatbox._BorrowedClipboard):
+        checks, interval, linger_on_error = 10, 0.25, True
+        cleanup_warning = ""
 
-        def paste_verified(
-            self, address: Address, window: system.Window, user: system.UserInput, text: str, *, project: str,
-        ) -> tuple[bool, bool, bool]:
-            assert window.hwnd == 12 and address.conversation == ME and user is self and project == repo.name
-            self.actions.append("核对后粘贴")
-            self.box = text
-            if self.outcome == (False, False, False):
-                raise system.UnconfirmedPaste("会话已变，不要重复通知")
-            assert not self.outcome[2] or address.auto_send
-            return self.outcome
+        def prepare(self, wait_for: system.WaitFor) -> system.Window:
+            desktop.activate(12)
+            return system.Window(12, desktop.open[12])
+
+        def read_input(self, window: system.Window) -> str:
+            return system.read_input(desktop, desktop, self, window)
+
+        def press(self, *keys: str, before: Callable[[], None]) -> None:
+            before()
+            if keys == ("enter",):
+                assert auto
+                if case == "回车前打断":
+                    raise system.Interrupted
+            desktop.keys(*keys)
+
+        def on_unconfirmed(self) -> None:
+            raise system.UnconfirmedPaste("会话已变，不要重复通知")
+
+    class Verified(FakeDesktop):
+        def guarded_input(
+            self, root: Path, address: Address, window: system.Window, user: system.UserInput, text: str,
+        ) -> system.InputSession:
+            assert root == repo and window.hwnd == 12 and address.conversation == ME and user is self
+            return Input(self)
+
+        def read_input(self, user: system.UserInput, clipboard: system.ClipboardLoan, window: system.Window) -> str:
+            if self.box and case == "失焦且归还失败":
+                self.front = 13  # 读到了正文，但最终核验时已经不在目标窗口。
+            return "" if case == "无法读回" else self.box
 
     monkeypatch.setattr(hosts, "sys", SimpleNamespace(platform="darwin"))
-    desktop = Verified(repo.name)
-    desktop.open = {12: "test.py — " + repo.name}
-    for index, (auto, seen, restored, entered) in enumerate((
-        (False, True, True, False),  # 默认只预填
-        (True, True, True, True),
-        (True, True, False, True),   # 回车后恢复失败
-        (True, True, True, False),   # 读回之后、回车之前被打断
-        (True, False, True, False),  # 粘贴后无法读回
-        (True, False, False, False),  # 粘贴后会话复核失败
-    )):
+    for index, case in enumerate(("只预填", "成功", "回车后归还失败", "回车前打断", "无法读回", "失焦且归还失败")):
+        auto = case != "只预填"
+        entered = case in ("成功", "回车后归还失败")
+        desktop = Verified(repo.name)
+        desktop.open = {12: "test.py — " + repo.name}
+        desktop.stuck = case in ("回车后归还失败", "失焦且归还失败")
         register(repo, "前端", "codex", method="sidebar", auto_send=auto, caller=CALLERS["codex"], desktop=desktop)
-        desktop.actions.clear()
-        desktop.outcome = (seen, restored, entered)
         post = finished_post(repo, f"verified-{index}")
-        if seen:
+        if case in ("无法读回", "失焦且归还失败"):
+            with pytest.raises(ValueError, match="会话已变.*没能放回去" if desktop.stuck else "读不到.*不要重复"):
+                notify(repo, "后端", "前端", post, "实测", trigger="user", desktop=desktop)
+        else:
             result = notify(repo, "后端", "前端", post, "实测", trigger="user", desktop=desktop)
             assert ("已发送给前端" in result) == entered
             assert ("已粘贴" in result and "没有回车" in result) == (not entered)
-            assert ("没能放回去" in result) == (not restored)
-        else:
-            with pytest.raises(ValueError, match="不要重复"):
-                notify(repo, "后端", "前端", post, "实测", trigger="user", desktop=desktop)
+            assert ("没能放回去" in result) == desktop.stuck
         state = rounds._load(repo)
         assert state["count"] == int(entered) and len(state["notices"]) == index + 1
         assert next(reversed(state["notices"].values()))["auto"] is entered
-        assert desktop.actions == ["等空闲5", "核对后粘贴"]
-        assert "【后端 → 前端】实测" in desktop.box and desktop.sent == []
+        assert desktop.actions.count("等空闲5") == 1 and not desktop.stray
+        assert desktop.raw_keys == ["primary+v"] + (["enter"] if entered else [])
+        assert len(desktop.sent) == int(entered) and "【后端 → 前端】实测" in (desktop.sent[0] if entered else desktop.box)
 
 
 def test_mac_desktop_has_vscode_configuration() -> None:

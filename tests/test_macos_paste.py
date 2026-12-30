@@ -3,10 +3,12 @@
 import sys
 from contextlib import nullcontext
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from aichat_mcp import addresses, chatbox, system
 from aichat_mcp.addresses import Address
 from aichat_mcp.system import Window
 
@@ -138,7 +140,41 @@ def test_draft_attachments_block_paste_and_enter_even_without_a_send_button(monk
                 action()
 
 
-def test_mac_rejects_an_unsupported_place_before_activation() -> None:
+@pytest.fixture
+def send_once(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    """用临时登记走公共流程。粘贴前让开时让第二次等候超时，便于查验第一次的副作用。"""
+    monkeypatch.setattr("aichat_mcp.conversations.exists", lambda *args: True)
+
+    def send(desk, user, address: Address, records: list[bool] | None = None):
+        target = replace(address, id="backend", name="后端", hwnd=17, title=f"会话 — {repo.name}")
+        addresses._save(repo, target)
+        user.open = {target.hwnd: target.title}
+        user.apps[target.host] = user.open
+        user.front = target.hwnd
+        waited = False
+
+        def idle(seconds, deadline):
+            nonlocal waited
+            if waited:
+                raise system.Busy("已退让")
+            waited = True
+            user.touched = False
+
+        def record(*, auto):
+            if records is not None:
+                records.append(auto)
+
+        with monkeypatch.context() as patch:
+            for name in ("windows", "check_privilege", "exclusive", "foreground"):
+                patch.setattr(desk, name, getattr(user, name))
+            patch.setattr(user, "wait_idle", idle)
+            patch.setattr(desk, "keys", lambda *args: pytest.fail("不能退回键盘流程"))
+            return chatbox.send(repo, target, "模拟", "通知", desktop=desk, record=record)
+
+    return send
+
+
+def test_mac_rejects_an_unsupported_place_before_activation(send_once) -> None:
     from aichat_mcp.macos.desktop import MacDesktop
     from test_notify import FakeDesktop
 
@@ -146,14 +182,14 @@ def test_mac_rejects_an_unsupported_place_before_activation() -> None:
         def activate(self, hwnd: int) -> None:
             pytest.fail("不能切窗")
 
-    with pytest.raises(ValueError):
-        NeverActivate().paste_verified(Address("a", "前端", "codex", "desktop"), Window(11, "项目"), FakeDesktop("项目"), "例")
+    with pytest.raises(ValueError, match="Mac 暂不能投递"):
+        send_once(NeverActivate(), FakeDesktop("项目"), Address("a", "前端", "codex", "desktop"))
 
 
 @pytest.mark.parametrize("case", ["备份失败", "备份时操作", "等窗口时换板", "读空框时操作"])
-def test_mac_preflight_stops_before_touching_the_desktop_or_clipboard(monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+def test_mac_preflight_stops_before_touching_the_desktop_or_clipboard(monkeypatch: pytest.MonkeyPatch, case: str, send_once) -> None:
     from aichat_mcp.macos import desktop
-    from aichat_mcp.system import Interrupted, Unkeepable
+    from aichat_mcp.system import Unkeepable
     from test_notify import FakeDesktop
 
     d = desktop.MacDesktop()
@@ -187,22 +223,22 @@ def test_mac_preflight_stops_before_touching_the_desktop_or_clipboard(monkeypatc
     monkeypatch.setattr(desktop, "Editor", lambda *args: SimpleNamespace(
         guard=user.check, focus=lambda: actions.append("聚焦"), require_empty=empty,
     ))
-    with pytest.raises(Unkeepable if case == "备份失败" else Interrupted):
-        d.paste_verified(address, Window(17, address.title), user, "通知")
+    with pytest.raises(Unkeepable if case == "备份失败" else system.Busy):
+        send_once(d, user, address)
     assert actions == {"等窗口时换板": ["备份", "切窗"], "读空框时操作": ["备份", "切窗", "聚焦"]}.get(case, ["备份"])
     if case == "等窗口时换板":
         assert user.clipboard == "新的内容"
     assert d._loan is None
 
 
-def test_mac_clipboard_and_focus_are_rechecked_at_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mac_clipboard_and_focus_are_rechecked_at_the_key(monkeypatch: pytest.MonkeyPatch, send_once) -> None:
     """在发键的最后时刻换焦、换板，以及发键之后的打断。"""
     from aichat_mcp.macos import desktop
     from aichat_mcp.system import InUse, Interrupted
     from test_notify import FakeDesktop
 
     address = Address("x", "前端", "codex", "sidebar", conversation=TARGET)
-    window, user = Window(17, "项目"), FakeDesktop("项目")
+    user = FakeDesktop("项目")
     calls: list[str] = []
     d = desktop.MacDesktop()
     monkeypatch.setattr(d, "activate", lambda hwnd: None)
@@ -237,23 +273,29 @@ def test_mac_clipboard_and_focus_are_rechecked_at_the_key(monkeypatch: pytest.Mo
     for case in ("草稿", "换焦", "换板", "中断", "未见", "成功"):
         calls.clear()
         user.version = 1
+        records: list[bool] = []
         if case in ("草稿", "换焦", "换板"):
-            with pytest.raises(Interrupted if case == "换板" else InUse):
-                d.paste_verified(address, window, user, "通知")
+            with pytest.raises(system.Busy if case == "换板" else InUse):
+                send_once(d, user, address, records)
             assert calls == ([] if case == "草稿" else ["预检", "原样"])
+            assert not records
         else:
-            assert d.paste_verified(address, window, user, "通知") == (case == "成功", True, False)
-            assert calls == ["预检", "按下", "原样"]
+            if case == "成功":
+                assert "已粘贴" in send_once(d, user, address, records)
+            else:
+                with pytest.raises(system.UnconfirmedPaste if case == "中断" else ValueError, match="不要.*重复"):
+                    send_once(d, user, address, records)
+            assert calls == ["预检", "按下", "原样"] and records == [False]
 
 
-def test_verified_enter_requires_the_final_readback_and_never_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_verified_enter_requires_the_final_readback_and_never_retries(monkeypatch: pytest.MonkeyPatch, send_once) -> None:
     from aichat_mcp.macos import desktop
     from aichat_mcp.system import Interrupted
     from test_notify import FakeDesktop
 
     d = desktop.MacDesktop()
     a = Address("x", "后端", "claude", "window", title="会话", conversation=TARGET, auto_send=True)
-    w, user = Window(17, a.title), FakeDesktop("项目")
+    user = FakeDesktop("项目")
     actions: list[str] = []
     monkeypatch.setattr(d, "activate", lambda hwnd: None)
     monkeypatch.setattr(d, "accessibility", lambda hwnd: nullcontext())
@@ -288,10 +330,15 @@ def test_verified_enter_requires_the_final_readback_and_never_retries(monkeypatc
     for case in ("改稿", "禁用", "只预填", "成功", "回车后打断"):
         actions.clear()
         user.version = 1
-        result = d.paste_verified(replace(a, auto_send=case != "只预填"), w, user, "通知")
+        records: list[bool] = []
+        target = replace(a, auto_send=case != "只预填")
+        if case in ("改稿", "禁用", "回车后打断"):
+            with pytest.raises(system.UnconfirmedPaste, match="不确定发出去" if case == "回车后打断" else "未回车"):
+                send_once(d, user, target, records)
+        else:
+            assert ("已发送" in send_once(d, user, target, records)) == (case == "成功")
         assert actions.count("粘贴") == 1 and actions.count("回车") == int(case in ("成功", "回车后打断"))
-        assert actions[-1] == "原样"
-        assert result == (True, True, case in ("成功", "回车后打断"))
+        assert actions[-1] == "原样" and records == [case == "成功"]
 
 
 def test_empty_placeholder_requires_the_same_static_child_and_disabled_button() -> None:
@@ -424,16 +471,14 @@ def test_focus_filters_wrong_sessions_before_refocusing(monkeypatch: pytest.Monk
             assert not moved
 
 
-def test_sidebar_waits_for_the_registered_page_before_focusing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sidebar_waits_for_the_registered_page_before_focusing(monkeypatch: pytest.MonkeyPatch, send_once) -> None:
     """首页也有输入框。切页、菜单或焦点迟到时只能重读，不能先聚焦再试一次。"""
     from aichat_mcp.macos import desktop, webview
-    from aichat_mcp.system import Interrupted
     from test_macos import OTHER, _focus
     from test_notify import FakeDesktop
 
     desk, user = desktop.MacDesktop(), FakeDesktop("项目")
     address = Address("x", "收件人", "antigravity", "sidebar", conversation=TARGET)
-    win = Window(17, "项目")
     events: list[str] = []
     clock = SimpleNamespace(now=0.)
     frame = "http://127.0.0.1:8080/"
@@ -498,9 +543,9 @@ def test_sidebar_waits_for_the_registered_page_before_focusing(monkeypatch: pyte
     for case in ("迟到", "停在首页", "重复", "错号", "用户接手", "换板", "聚焦时退回首页"):
         events.clear()
         clock.now, user.touched = 0., False
-        expected = ReachedCopy if case == "迟到" else Interrupted if case in ("用户接手", "换板") else ValueError
+        expected = ReachedCopy if case == "迟到" else system.Busy if case in ("用户接手", "换板") else ValueError
         with pytest.raises(expected) as error:
-            desk.paste_verified(address, win, user, "通知")
+            send_once(desk, user, address)
         if case == "迟到":
             assert events == ["打开", "聚焦", "空框", "复制"] and 4 <= clock.now < 6
         elif case == "聚焦时退回首页":
@@ -564,7 +609,7 @@ def test_claude_rechecks_the_unique_session_button(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize("app", ["codex", "antigravity"])
-def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyPatch, app: str) -> None:
+def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyPatch, app: str, send_once) -> None:
     from aichat_mcp import i18n
     from aichat_mcp.macos import desktop
     from aichat_mcp.system import Interrupted, UnconfirmedPaste
@@ -572,7 +617,7 @@ def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyP
 
     d = desktop.MacDesktop()
     a = Address("x", "收件人", app, "sidebar", conversation=TARGET, auto_send=True)
-    w, user = Window(17, "项目"), FakeDesktop("项目")
+    user = FakeDesktop("项目")
     log: list[str] = []
     monkeypatch.setattr(d, "activate", lambda hwnd: None)
     monkeypatch.setattr(d, "accessibility", lambda hwnd: nullcontext())
@@ -618,13 +663,15 @@ def test_sidebar_rechecks_the_current_id_after_paste(monkeypatch: pytest.MonkeyP
         log.clear()
         version = 1
         entered = case in ("回车后打断", "成功")
-        if entered:
-            assert d.paste_verified(a, w, user, "通知") == (True, True, True)
+        records: list[bool] = []
+        if case == "成功":
+            assert "已发送" in send_once(d, user, a, records)
         else:
-            with pytest.raises(UnconfirmedPaste, match="请先核对会话") as error:
-                d.paste_verified(a, w, user, "通知")
+            with pytest.raises(UnconfirmedPaste, match="不确定发出去" if entered else "请先核对会话") as error:
+                send_once(d, user, a, records)
             assert "没有粘贴" not in str(error.value)
         assert log == ["复制", "v", "复制", *(["enter"] if entered else []), "原样"]
+        assert records == [case == "成功"]
 
 
 def test_attachment_guards_follow_css_prefixes_and_chinese_remove(monkeypatch: pytest.MonkeyPatch) -> None:

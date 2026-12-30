@@ -21,7 +21,7 @@
 | `2026-12-29-mac-full-review` | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [FM09 复验通过](threads/2026-12-29-mac.md#mac-review-passed-mac)，[回执](threads/2026-12-29-mac.md#mac-review-notify-blocked-mac)已通过 check 查收 | [前端-Mac · 通知](threads/2026-12-29-mac.md#mac-review-request-mac) |
 | `2026-12-29-roundtrip` | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [两份回执均已收到](threads/2026-12-29-mac.md#reload-result-mac)，发往 Antigravity 的自动投递待排查 | [前端-Mac · 通知](threads/2026-12-29-mac.md#reload-ag-mac) |
 | `2026-12-30-idle-loop` | 合入 win-idle 后 Mac 三端实发复测 | [首次预检和加载后三端实发通过](threads/2026-12-30-mac.md#mac-first-fixes-ready-mac)，待独立复验 | [前端-Mac · 通知](threads/2026-12-30-mac.md#idle-loop-start-mac) |
-| `2026-12-30-mac-window-match` | 多窗口定位回归与宿主、软件适配重构 | [三端实发](threads/2026-12-30-mac.md#fm12-live-done-mac)与 [Mac 复验](threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)通过，[独立窗占用补修](threads/2026-12-30-mac.md#mac-popup-claim-mac)后[重启实发通过](threads/2026-12-30-mac.md#fm13-live-done-mac)，待主力电脑核对 | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) |
+| `2026-12-30-mac-window-match` | 多窗口定位回归与宿主、软件适配重构 | [Windows 统一流程](threads/2026-12-30.md#one-flow-to-mac)已合入，[Mac 已迁移](threads/2026-12-30-mac.md#one-flow-mac-ready-mac)，待主力电脑清理公共兼容代码、复核两种读回风险 | [前端-Mac · 复验待修](threads/2026-12-30-mac.md#window-lookup-pr5-mac) |
 
 ## 已结束的主题
 

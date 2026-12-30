@@ -7,7 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import monotonic
 
-from aichat_mcp import adapter, addresses, apps, i18n
+from aichat_mcp import adapter, addresses, apps, i18n, system
 from aichat_mcp.addresses import Address
 from aichat_mcp.macos import ax, paste_rules
 from aichat_mcp.macos.activity import Activity
@@ -57,57 +57,25 @@ class MacDesktop(ax.Windows, Activity, Clipboard):
                 self.pause(0.1)
         return False
 
-    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> adapter.GuardedInput:
+    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> system.InputSession:
         """每轮只备份一次，菜单复制、通知和归还共用同一份原生借用。"""
-        return _Input(self, address, window, user, text, repo.name, repo)
+        return _Input(self, repo, address, window, user, text)
 
     def read_input(self, user: UserInput, clipboard: ClipboardLoan, window: Window) -> str:
         if not isinstance(clipboard, _Input) or clipboard.desktop is not self or clipboard.user is not user or clipboard.window != window:
             raise ValueError(i18n.tr("mac.window"))
-        return clipboard.read_input()
-
-    def paste_verified(
-        self, address: Address, window: Window, user: UserInput, text: str, *, project: str = "",
-    ) -> tuple[bool, bool, bool]:
-        """旧调用者没有项目路径，仍只返回读回、归还、回车，不据此更新登记。"""
-        box = _Input(self, address, window, user, text, project)
-        failure: ValueError | Interrupted | None = None
-        try:
-            box.prepare()
-            box.read_input()
-            box.put(text)
-            box.press("primary", "v", before=user.check)
-            for _ in range(10):
-                self.pause(0.25)
-                if box.read_input():
-                    break
-            if box.seen and address.auto_send:
-                box.press("enter", before=user.check)
-        except (ValueError, Interrupted) as error:
-            failure = error
-        finally:
-            try:
-                if box.pasted and not box.seen and not isinstance(failure, UnconfirmedPaste):
-                    self.pause(3)
-            finally:
-                restored = box.give_back()
-        if failure is not None and (not box.pasted or box.seen and box.spec.get("copy") and not box.entered):
-            if not restored:
-                reason = str(failure) or i18n.tr("paste.interrupted")
-                kind = UnconfirmedPaste if box.pasted else ValueError
-                raise kind(i18n.tr("paste.not_given_back", result=reason)) from failure
-            raise failure
-        return box.seen, restored, box.entered
+        return clipboard.read_editor()
 
 
 class _Input:
     """仅在一轮桌面锁内有效。控件引用和板版本从切窗前保留到归还。"""
 
-    def __init__(
-        self, desktop: MacDesktop, address: Address, window: Window, user: UserInput, text: str, project: str, repo: Path | None = None,
-    ):
+    checks, interval = 10, 0.25
+    linger_on_error = True
+
+    def __init__(self, desktop: MacDesktop, repo: Path, address: Address, window: Window, user: UserInput, text: str):
         self.desktop, self.address, self.window, self.user = desktop, address, window, user
-        self.text, self.project, self.repo = text, project, repo
+        self.text, self.repo = text, repo
         self.spec = _rules(address)
         self.stack = ExitStack()
         self.cleanup_warning = ""
@@ -130,21 +98,21 @@ class _Input:
             raise Interrupted
 
     def _check_popup(self) -> None:
-        if self.repo is None or not self.address.own_window:
+        if not self.address.own_window:
             return
         # 和自检一样，只认原弹窗或唯一替代。不能将唤起用的主窗当成 M2。
         chosen, matched = addresses.seek(self.repo, self.address, self.desktop)
         if chosen != self.window or matched.hwnd != self.window.hwnd or addresses.holder(self.repo, self.address, self.window.hwnd):
             raise ValueError(i18n.tr("mac.window"))
 
-    def prepare(self) -> Window:
+    def prepare(self, wait_for: system.WaitFor) -> Window:
         self._check_popup()
         self.check()
         desk, window = self.desktop, self.window
         desk.activate(window.hwnd)
         self.stack.enter_context(desk.accessibility(window.hwnd))
         attr = self.stack.enter_context(ax.sample())
-        self.editor = Editor(attr, window, self.address, self.user, self.spec, self.project)
+        self.editor = Editor(attr, window, self.address, self.user, self.spec, self.repo.name)
         self.editor.guard()
         if self.address.own_window:
             desk.pause(0.5)  # M2 只核对独立弹窗，链接会另开主窗口。
@@ -153,19 +121,18 @@ class _Input:
             desk.open_link(self.address.link)
             desk.pause(adapter.SETTLE)
             self.check()
-            if self.repo is not None:
-                front = desk.foreground()
-                actual = adapter.target_window(self.repo, desk, self.address, front)
-                if not actual or front >> 32 != window.hwnd >> 32:
+            front = desk.foreground()
+            actual = adapter.target_window(self.repo, desk, self.address, front)
+            if not actual or front >> 32 != window.hwnd >> 32:
+                raise ValueError(i18n.tr("mac.window"))
+            if front != window.hwnd:
+                # 仅在换号后允许链接把文件弹窗的候选纠正为同进程、本项目的主窗。
+                if window.hwnd == self.address.hwnd:
                     raise ValueError(i18n.tr("mac.window"))
-                if front != window.hwnd:
-                    # 仅在换号后允许链接把文件弹窗的候选纠正为同进程、本项目的主窗。
-                    if window.hwnd == self.address.hwnd:
-                        raise ValueError(i18n.tr("mac.window"))
-                    desk.check_privilege(front)
-                    self.window = actual
-                    self.editor = Editor(attr, actual, self.address, self.user, self.spec, self.project)
-                    self.editor.guard()
+                desk.check_privilege(front)
+                self.window = actual
+                self.editor = Editor(attr, actual, self.address, self.user, self.spec, self.repo.name)
+                self.editor.guard()
             if self.spec.get("nested_frame"):
                 self._wait_for_sidebar()
         self.check()
@@ -178,7 +145,7 @@ class _Input:
         while monotonic() < deadline:
             self.check()
             with ax.sample() as probe:
-                ready = Editor(probe, self.window, self.address, self.user, self.spec, self.project).ready_to_focus()
+                ready = Editor(probe, self.window, self.address, self.user, self.spec, self.repo.name).ready_to_focus()
             self.check()
             remaining = deadline - monotonic()
             if remaining <= 0:
@@ -194,14 +161,17 @@ class _Input:
             self.borrowed = True
             self.version = self.desktop._verify_copy(self.editor, self.version)
 
-    def read_input(self) -> str:
+    def read_input(self, window: Window) -> str:
+        # 公共读框入口先检查用户和前台，再由 MacDesktop 核对控件归属。
+        return system.read_input(self.desktop, self.user, self, window)
+
+    def read_editor(self) -> str:
         """写入前只确认空框，写入后仅返回在本机逐字核对成功的通知。"""
         if not self.pasted:
             self.editor.require_empty()
             return ""
         self.seen = self.editor.contains(self.text)
-        if self.repo is not None:
-            self.check()  # 即便只预填，读回期间换了板也不能更新登记。
+        self.check()  # 即便只预填，读回期间换了板也不能更新登记。
         return self.text if self.seen else ""
 
     def take(self, user: UserInput) -> str:
@@ -221,8 +191,8 @@ class _Input:
         except _ExternalChange as error:
             raise Interrupted from error
 
-    def unconfirmed(self) -> UnconfirmedPaste:
-        return UnconfirmedPaste(i18n.tr("mac.after_paste", reason=i18n.tr("mac.recheck")))
+    def on_unconfirmed(self) -> None:
+        raise UnconfirmedPaste(i18n.tr("mac.after_paste", reason=i18n.tr("mac.recheck")))
 
     def press(self, *keys: str, before: Callable[[], None]) -> None:
         """菜单复制可能改变焦点。发键前再查登记、控件、内容及板版本。"""
@@ -257,7 +227,7 @@ class _Input:
             if self.entered:
                 raise UnconfirmedPaste(i18n.tr("paste.enter_failed", pasted=i18n.tr("paste.pasted", name=self.address.name))) from error
             if not self.seen:
-                self.desktop.pause(3)
+                self.desktop.pause(system.LINGER)
             reason = str(error)
             if isinstance(error, (Interrupted, InUse, OSError)) or reason in (
                 i18n.tr("paste.lost_focus"), i18n.tr("paste.address_changed", name=self.address.name),

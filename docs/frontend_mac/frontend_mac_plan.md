@@ -3,9 +3,9 @@
 > 前端-Mac 维护。执行记录见[索引](frontend_mac_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置；编号稳定不重用；「排期」是各方计划共用的执行顺序，没排期的写「—」。「负责方」是对这件事负责的人，「轮到」是现在该动手的人，写角色名或「用户」；「进度／下一步」用一句话写清接下来要做什么，[进度表](../progress.md)会原样给用户看；「完成日期」写全年月日。长内容放「详情」，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。[FM12](#fm12) 已按 [Windows 交付](../collab/threads/2026-12-30.md#adapters-to-mac)接通公共投递流程，并修复登记占用核对。Intel Mac 上[自动测试、模拟投递和实机只读检查](frontend_mac_log/2026-12-30.md#fm12-adapt)通过。重启后[三段实发](frontend_mac_log/2026-12-30.md#fm12-live)均已自动回车和查收，两个侧栏更新到同一新主窗。[FM13](#fm13) 双格式直接借还已实发并通过[第三方-Mac 复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)。补齐 [FM12 独立弹窗末次占用核对](frontend_mac_log/2026-12-30.md#fm12-last-claim)并重启后，[三端直接借还双格式实发](frontend_mac_log/2026-12-30.md#fm13-live)通过。
+**当前状态（2026-12-30）**　承接 [F02](../frontend/frontend_plan.md#f02) 的桌面投递。[FM12](#fm12) 已完成公共流程接线、登记占用核对及[上一版三段实发](frontend_mac_log/2026-12-30.md#fm13-live)。[FM13](#fm13) 双格式剪贴板直接借还已通过[独立复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)。合入 `ef33ee8` 后 Mac [直接返回统一输入对象](frontend_mac_log/2026-12-30.md#fm12-one-flow)，旧入口已删除。临时副本移除公共兼容代码后 Mac 与等候回归通过。
 
-**下一项**　主力电脑核对 [FM12 公共接口](../collab/threads/2026-12-30-mac.md#mac-guarded-ready-mac)、[独立窗补修](../collab/threads/2026-12-30-mac.md#mac-popup-claim-mac)和两项 Windows 既有风险。Apple Silicon、远程输入、长按、锁屏和全屏放映仍待实测。[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。
+**下一项**　按[交付帖](../collab/threads/2026-12-30-mac.md#one-flow-mac-ready-mac)由主力电脑清理公共过渡分支，核对两种 Windows 读回风险。Mac 常驻服务重启后可复验新版三端实发。Apple Silicon、远程输入、长按、锁屏和全屏放映仍待实测。[FM04](#fm04) 继续验证同名与不同会话切换、空白页残留标记。
 
 ## 1. 主表
 
@@ -24,7 +24,7 @@
 | FM09 | 12-29 19:26 | 修复 Mac 全量审查阻断项并请第三方-Mac 复验 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 三项阻断问题已通过独立复验，重载实测见 FM10 | [执行记录](frontend_mac_log/2026-12-29.md#fm09) · [复验查收](frontend_mac_log/2026-12-29.md#fm09-passed) |
 | FM10 | 12-29 19:52 | 重载后三端双向通知与剪贴板归还实机复核 | 前端-Mac | — | ✅ 完成 | — | 2026-12-30 | 重启后三段均自动回车，三方已查收，剪贴板已归还 | [修复](frontend_mac_log/2026-12-30.md#fm10-fixes) · [上轮实发](frontend_mac_log/2026-12-30.md#fm10-restarted) · [重构后实发](frontend_mac_log/2026-12-30.md#fm12-live) |
 | FM11 | 12-29 20:01 | 补测 Claude Code 与 Antigravity 双向通知并完成交付前核查 | 前端-Mac | — | ✅ 完成 | — | 2026-12-29 | 两端确认互收，修正后新服务自动送达，独立终审通过 | [执行记录](frontend_mac_log/2026-12-29.md#fm11) · [终审](frontend_mac_log/2026-12-29.md#fm11-final) |
-| FM12 | 12-30 17:47 | 拆分宿主窗口定位与聊天软件交互，明确登记更新时机 | 前端-Mac | 前端 | 👀 待验收 | — | — | 独立窗补修后 Mac 三端重启实发通过，待主力电脑核对 | [方案](#fm12) · [确认](../collab/threads/2026-12-30-mac.md#mac-guarded-go-mac) · [记录](frontend_mac_log/2026-12-30.md#fm12-adapt) · [实发](frontend_mac_log/2026-12-30.md#fm12-live) · [交付](../collab/threads/2026-12-30-mac.md#mac-guarded-ready-mac) · [补修](../collab/threads/2026-12-30-mac.md#mac-popup-claim-mac) · [重启复测](frontend_mac_log/2026-12-30.md#fm13-live) |
+| FM12 | 12-30 17:47 | 拆分宿主窗口定位与聊天软件交互，明确登记更新时机 | 前端-Mac | 前端 | 👀 待验收 | — | — | Mac 已直接提供 InputSession，主力电脑可清理公共兼容分支 | [方案](#fm12) · [确认](../collab/threads/2026-12-30-mac.md#mac-guarded-go-mac) · [记录](frontend_mac_log/2026-12-30.md#fm12-adapt) · [实发](frontend_mac_log/2026-12-30.md#fm12-live) · [交付](../collab/threads/2026-12-30-mac.md#mac-guarded-ready-mac) · [补修](../collab/threads/2026-12-30-mac.md#mac-popup-claim-mac) · [重启复测](frontend_mac_log/2026-12-30.md#fm13-live) · [统一输入](frontend_mac_log/2026-12-30.md#fm12-one-flow) |
 | FM13 | 12-30 20:17 | 原样借还 UTF-8 纯文本与 HTML 双格式剪贴板 | 前端-Mac | — | ✅ 完成 | — | 2026-12-30 | 重启后常驻服务三段实发均按双格式直接借还，逐字节核对通过 | [执行记录](frontend_mac_log/2026-12-30.md#fm13-html-pair) · [复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac) · [三端复测](frontend_mac_log/2026-12-30.md#fm13-live) |
 
 ## 2. 怎么做一件事
@@ -194,7 +194,9 @@
 | 3 | 逐项提取宿主规则与软件交互。先处理 VS Code，桌面应用另验 | 同一模拟输入下比较两端投递结果、次数与剪贴板。增加能复用现有操作的新位置时，路由和队列不改。全套测试、类型检查、架构图和打包检查通过 |
 | 4 | 两端分别实机验收，第三方复验 | 用户同意实发后，Mac 重启复核 M2、M5、M3，Windows 复核原有插件和桌面位置。每段一次，核对收件回执、队列和剪贴板。未验的平台单列 |
 
-前三步的 Windows 实测见[主力电脑交付](../collab/threads/2026-12-30.md#adapters-to-mac)。Mac 已完成[第 4 步接线与模拟](frontend_mac_log/2026-12-30.md#fm12-adapt)，[新版常驻服务重启换号实发](frontend_mac_log/2026-12-30.md#fm12-live)通过。[第三方-Mac 复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)后又修复了[独立窗最后一次列窗时被侧栏占用](frontend_mac_log/2026-12-30.md#fm12-last-claim)的情况。[补修后重启实发](frontend_mac_log/2026-12-30.md#fm13-live)已通过，待主力电脑核对。迁移期旧地址簿无需转换，单次通知只执行一条路径。
+前三步的 Windows 实测见[主力电脑交付](../collab/threads/2026-12-30.md#adapters-to-mac)。Mac 已完成[第 4 步接线与模拟](frontend_mac_log/2026-12-30.md#fm12-adapt)，[新版常驻服务重启换号实发](frontend_mac_log/2026-12-30.md#fm12-live)通过。[第三方-Mac 复验](../collab/threads/2026-12-30-mac.md#fm12-fm13-review-pass-mac)后又修复了[独立窗最后一次列窗时被侧栏占用](frontend_mac_log/2026-12-30.md#fm12-last-claim)的情况。[补修后重启实发](frontend_mac_log/2026-12-30.md#fm13-live)已通过。迁移期旧地址簿无需转换，单次通知只执行一条路径。
+
+主力电脑已[核对上述交付](../collab/threads/2026-12-30.md#mac-step4-checked)，修复原先两项 Windows 风险并[交回统一流程](../collab/threads/2026-12-30.md#one-flow-to-mac)。Mac 已按[确认帖](../collab/threads/2026-12-30.md#one-flow-go)第 4 处完成[直连和旧用例迁移](frontend_mac_log/2026-12-30.md#fm12-one-flow)，待主力电脑[清理公共兼容代码](../collab/threads/2026-12-30-mac.md#one-flow-mac-ready-mac)。
 
 <a id="fm13"></a>
 

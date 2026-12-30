@@ -19,7 +19,7 @@
 | [B26](backend/backend_plan.md#b26) | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 前端 | 👀 待验收 | 后端代码和测试已写好，第三方查漏已处理，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已定稿；Mac 的三个角色已加，`mac` 分支已合并 |
 | [F07](frontend/frontend_plan.md#f07) | B29 修复粘贴前换板与按键报错，统一桌面输入流程 | 后端 | 👀 待验收 | 读板后重查目标和前台，197 项通过，27 项需 Mac，等后端复核 |
 | [FM04](frontend_mac/frontend_mac_plan.md#fm04) | 核对 Mac 上 VS Code 三家输入框与目标会话的对应关系 | 前端-Mac | 🔨 进行中 | 三个已登记会话实测相符，待验跨会话切换、同名与空白页对照 |
-| [FM12](frontend_mac/frontend_mac_plan.md#fm12) | 拆分宿主窗口定位与聊天软件交互，明确登记更新时机 | 前端 | 👀 待验收 | 独立窗补修后 Mac 三端重启实发通过，待主力电脑核对 |
+| [FM12](frontend_mac/frontend_mac_plan.md#fm12) | 拆分宿主窗口定位与聊天软件交互，明确登记更新时机 | 前端 | 👀 待验收 | Mac 已直接提供 InputSession，主力电脑可清理公共兼容分支 |
 
 ## 接下来
 
@@ -48,7 +48,7 @@
 
 | 主题 | 最后一帖 | 日期 |
 | --- | --- | --- |
-| 多窗口定位回归与宿主、软件适配重构 | [后端 · 交付](collab/threads/2026-12-30.md#one-flow-to-mac) | 2026-12-30 |
+| 多窗口定位回归与宿主、软件适配重构 | [前端-Mac · 交付](collab/threads/2026-12-30-mac.md#one-flow-mac-ready-mac) | 2026-12-30 |
 | 合入 win-idle 后 Mac 三端实发复测 | [前端-Mac · 交付](collab/threads/2026-12-30-mac.md#mac-first-fixes-ready-mac) | 2026-12-30 |
 | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [前端-Mac · 复验待修](collab/threads/2026-12-29-mac.md#reload-result-mac) | 2026-12-29 |
 | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [第三方-Mac · 通知](collab/threads/2026-12-29-mac.md#mac-review-notify-blocked-mac) | 2026-12-29 |

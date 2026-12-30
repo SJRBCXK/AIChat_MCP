@@ -167,15 +167,13 @@ def test_foreground_timeout_and_queue_share_the_same_idle_window(repo: Path, mon
         yield IdleWatcher(lambda: ActivitySample(stamp(), clock.now - stamp()), clock=lambda: clock.now,
                           pause=clock.pause, locked_message="锁屏", busy_message="忙")
 
-    def paste(address, window, user, text, *, project):
-        assert project == repo.name
-        user.check()
-        delivered.append(clock.now)
-        return True, True, True
+    def pasted() -> None:
+        if not desk.in_palette:  # 只记正文，聚焦命令也会粘贴一次。
+            delivered.append(clock.now)
 
+    desk.on_paste = pasted
     monkeypatch.setattr(desk, "exclusive", lock)
     monkeypatch.setattr(desk, "activity", stamp)
-    monkeypatch.setattr(desk, "paste_verified", paste, raising=False)
     monkeypatch.setattr(chatbox, "time", SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(waiting, "time", SimpleNamespace(time=lambda: start + clock.now, sleep=clock.pause))
     register(repo, "前端", "codex", method="sidebar", window="server.py", auto_send=True, desktop=desk)
@@ -187,4 +185,5 @@ def test_foreground_timeout_and_queue_share_the_same_idle_window(repo: Path, mon
     assert waiting.QUEUE.load(path).state == jobs.DONE
     assert locks == [(0, 40), (47, 8)]
     assert len(delivered) == 1 and 48 <= delivered[0] < 48.21
+    assert len(desk.sent) == 1 and "【后端 → 前端】测试" in desk.sent[0]
     assert rounds._load(repo)["count"] == 1

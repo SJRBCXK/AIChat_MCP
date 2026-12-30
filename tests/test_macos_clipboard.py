@@ -16,6 +16,7 @@ if sys.platform != "darwin":
 from aichat_mcp import adapter, addresses, chatbox, i18n, system
 from aichat_mcp.addresses import Address
 from aichat_mcp.macos import ax, clipboard, desktop
+from test_macos_paste import send_once  # noqa: F401  # 夹具
 from test_notify import FakeDesktop
 
 PLAIN = "public.utf8-plain-text"
@@ -51,7 +52,7 @@ def _put(pb: int, data: dict[str, bytes]) -> None:
 
 
 @pytest.fixture
-def sidebar(board: int, monkeypatch: pytest.MonkeyPatch):
+def sidebar(board: int, monkeypatch: pytest.MonkeyPatch, send_once):  # noqa: F811
     """只替换界面和发键。两次菜单复制、借用及归还都经过同一个临时板。"""
     desk, user = desktop.MacDesktop(), FakeDesktop("项目")
     actions: list[str] = []
@@ -67,7 +68,7 @@ def sidebar(board: int, monkeypatch: pytest.MonkeyPatch):
     def deliver(app="codex"):
         editor.address = Address("x", "收件人", app, "sidebar", conversation=LINK.split("/")[-1], auto_send=True)
         editor.spec = desktop._rules(editor.address)
-        return desk.paste_verified(editor.address, system.Window(17, "项目"), user, "通知")
+        return send_once(desk, user, editor.address)
 
     monkeypatch.setattr(desktop, "Editor", lambda *args: editor)
     monkeypatch.setattr(desk, "activate", lambda hwnd: None)
@@ -135,6 +136,35 @@ def delivery(repo: Path, board: int, sidebar, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(desk, "press", press)
     monkeypatch.setattr(desk, "keys", lambda *args: pytest.fail("不能改走全选复制或未受保护的发键"))
     return SimpleNamespace(desk=desk, user=user, editor=editor, bind=bind, send=send, log=log, actions=actions)
+
+
+def test_mac_session_is_direct_and_reads_only_its_own_window(repo: Path, board: int, delivery) -> None:
+    """公共入口直接使用本轮原生对象。失焦或借用不匹配时不能访问输入框。"""
+    d = delivery
+    popup = d.bind("claude")
+    window = addresses.locate(repo, popup, d.desk)
+    box = adapter.begin_input(repo, d.desk, d.user, popup, window, "通知", borrow=lambda _: pytest.fail("不能重复借板"))
+    try:
+        assert isinstance(box, desktop._Input)
+        assert (box.checks, box.interval, box.linger_on_error) == (10, .25, True)
+        assert box.prepare(lambda *_: pytest.fail("弹窗不用搜索")) == window
+        assert box.read_input(window) == ""
+        d.editor.require_empty = lambda: pytest.fail("不得读取其他窗口或借用的控件")
+        with pytest.raises(ValueError):
+            box.read_input(replace(window, title="其他对话"))
+        with pytest.raises(ValueError):
+            d.desk.read_input(FakeDesktop(repo.name), box, window)
+        with pytest.raises(ValueError):
+            desktop.MacDesktop().read_input(d.user, box, window)
+        d.user.front = 31
+        with pytest.raises(system.LostFocus):
+            box.read_input(window)
+        d.user.touched = True
+        with pytest.raises(system.Interrupted):
+            box.read_input(window)
+    finally:
+        assert box.give_back()
+    assert not hasattr(d.desk, "paste_verified") and not d.actions
 
 
 @pytest.mark.parametrize("original", [RICH, HTML_PAIR])
@@ -362,7 +392,7 @@ def test_menu_does_not_claim_foreign_writes(board: int, sidebar) -> None:
                             ([other.split("/")[-1]], False), (["用户内容"], False)):
         editor.user.touched = False
         _put(board, RICH)
-        with pytest.raises(system.Interrupted if touched else ValueError) as err:
+        with pytest.raises(system.Busy if touched else ValueError) as err:
             deliver()
         if len(writes) > 1:
             assert i18n.tr("mac.clipboard_changed") in str(err.value)
@@ -418,7 +448,7 @@ def test_external_copy_respects_interruption_and_draft(board: int, sidebar, monk
     for case in ("键鼠", "换板", "草稿"):
         editor.user.touched = False
         _put(board, RICH)
-        with pytest.raises(system.InUse if case == "草稿" else system.Interrupted):
+        with pytest.raises(system.InUse if case == "草稿" else system.Busy):
             deliver()
         assert clipboard._snapshot(board) == {PLAIN: b"new"} and desk._loan is None
 
