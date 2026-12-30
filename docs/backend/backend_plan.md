@@ -3,9 +3,9 @@
 > 后端维护。执行记录见[索引](backend_log/README.md)，讨论见[往来帖](../collab/threads.md)。
 > 一张主表按「提出」日期往下接，新事项只加在末尾，做完不挪位置；编号稳定不重用；「排期」是两份计划共用的执行顺序，没排期的写「—」。「负责方」是对这件事负责的人，「轮到」是现在该动手的人，写角色名或「用户」；「进度／下一步」用一句话写清接下来要做什么，[进度表](../progress.md)会原样给用户看；「完成日期」写全年月日。长内容放「详情」，完成后原文归档到当日执行记录。
 
-**当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。 [B05](#b05) 后台命令行已完成 Windows 和 Intel Mac 实机验收。
+**当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。[B05](#b05) 后台命令行和 [B29](#b29) 三层架构在 Windows 和 Intel Mac 上都已实机通过。
 
-**下一项**：[B29](#b29) 三层架构，四步都已接入，两处 Windows 风险已修，旧代码也已清掉，第三方复验和 Windows 真机都通过，等用户提交后 Mac 只测不改。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。
+**下一项**：新功能的方向等用户定。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。
 
 ## 1. 主表
 
@@ -41,7 +41,7 @@
 | B26 | 12-29 12:15 | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 后端 | 前端 | 👀 待验收 | — | — | 后端代码和测试已写好，第三方查漏已[处理](../collab/threads/2026-12-29.md#role-machine-draft2)，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已[定稿](../collab/threads/2026-12-29.md#role-machine-confirmed)；Mac 的三个角色已加，`mac` 分支已合并 | [详情](#b26) |
 | B27 | 12-30 00:40 | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 后端 | — | ✅ 完成 | — | 2026-12-30 | Windows 上三家插件和三家桌面软件、Mac 上三个 VS Code 位置都已互通，第三方复验通过 | [详情原文](backend_log/2026-12-30.md#b27-details) |
 | B28 | 12-30 16:06 | Antigravity 桌面版按名字搜到登记的对话 | 后端 | — | ✅ 完成 | — | 2026-12-30 | 真机上停在首页、停在别的对话、收在托盘里都能切到登记的对话，第三方验收通过 | [详情原文](backend_log/2026-12-30.md#b28-details) |
-| B29 | 12-30 18:34 | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 后端 | 用户 | 👀 待验收 | — | — | 第 1 步窗口记错[已修](../collab/threads/2026-12-30.md#adapters-step1)；第 2 步送到才更新登记，[核对通过](../collab/threads/2026-12-30.md#adapters-step2-checked)；第 3 步软件操作已拆到 `adapter.py`，第三方[复验通过](../collab/threads/2026-12-30.md#adapters-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live)；第 4 步 Mac 已接入并实发通过，[在 Windows 上核对过](../collab/threads/2026-12-30.md#mac-step4-checked)；两处 Windows 风险已修，流程已收成一份，第三方[复验通过](../collab/threads/2026-12-30.md#one-flow-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live2)；Mac 已删旧入口，Windows 也[清掉过渡代码、修了两处剪贴板边界](../collab/threads/2026-12-30.md#one-flow-cleanup)，第三方[复验通过](../collab/threads/2026-12-30.md#one-flow-cleanup-pass)，Windows 最后一轮真机[通过](backend_log/2026-12-30.md#b29-final-live)；等用户提交，Mac [只测不改](../collab/threads/2026-12-30.md#final-to-mac)，通过就结项 | [详情](#b29) · [方案](../collab/threads/2026-12-30.md#adapters-go) |
+| B29 | 12-30 18:34 | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 后端 | — | ✅ 完成 | — | 2026-12-30 | 三层架构和统一的输入流程都已接入，Windows 和 Intel Mac 真机、第三方复验都通过 | [详情原文](backend_log/2026-12-30.md#b29-details) · [结项](../collab/threads/2026-12-30.md#b29-closing) |
 
 ## 2. 怎么做一件事
 
@@ -162,16 +162,18 @@
 | 编号 | 软件和位置 | 在哪个窗口里 | 怎么切到对话、光标怎么进输入框 | Windows 上的结果 | Mac 上要查什么 | Mac |
 | --- | --- | --- | --- | --- | --- | --- |
 | M1 | Claude `tab`，主窗口里的标签页 | VS Code | 链接 `vscode://anthropic.claude-code/open?session=<编号>`，再用命令面板执行 `Claude Code: Focus Input` | 通过，光标停在侧栏时也能送进来；12-30 加上命令后还没试 | 标题是不是「对话名 - 项目名 - Visual Studio Code」；光标停在侧栏时行不行 | 未做 |
-| M2 | Claude `window`，单独的窗口 | VS Code | 先切一下本项目的主窗口，免得链接开到别的项目里，其余同 M1，再按标题切回来 | 通过，刚重启、光标在别处也行 | 开链接后哪个窗口在前面，切不切得回来 | 未做 |
-| M3 | Codex `sidebar`，侧栏 | VS Code | 链接 `vscode://openai.chatgpt/local/<编号>`，再用命令面板执行 `Codex: Open Codex Sidebar` | 通过 | `F1` 能不能叫出命令面板；中文输入法会不会干扰 | 未做 |
+| M2 | Claude `window`，单独的窗口 | VS Code | 先切一下本项目的主窗口，免得链接开到别的项目里，其余同 M1，再按标题切回来 | 通过，刚重启、光标在别处也行 | 开链接后哪个窗口在前面，切不切得回来 | 12-30 [通过](../frontend_mac/frontend_mac_log/2026-12-30.md#fm12-final-live)，Intel |
+| M3 | Codex `sidebar`，侧栏 | VS Code | 链接 `vscode://openai.chatgpt/local/<编号>`，再用命令面板执行 `Codex: Open Codex Sidebar` | 通过 | `F1` 能不能叫出命令面板；中文输入法会不会干扰 | 12-30 [通过](../frontend_mac/frontend_mac_log/2026-12-30.md#fm12-final-live)，Intel |
 | M4 | Codex `window`，单独的窗口 | VS Code | 只用 M3 的链接 | **没有真机试过** | 标题是不是对话名；光标进不进输入框 | 未做 |
-| M5 | Antigravity `sidebar`，侧栏 | VS Code | 链接 `vscode://google.google-antigravity/open-conversation?cascadeId=<编号>`，再执行 `View: Focus Status Bar`，最后按 `Ctrl+L` | 通过 | 快捷键换成 `Cmd+L`，插件 1.14.0 的设置里就是这样写的；输入框已经有光标时再按会关掉，所以先移到状态栏 | 未做 |
+| M5 | Antigravity `sidebar`，侧栏 | VS Code | 链接 `vscode://google.google-antigravity/open-conversation?cascadeId=<编号>`，再执行 `View: Focus Status Bar`，最后按 `Ctrl+L` | 通过 | 快捷键换成 `Cmd+L`，插件 1.14.0 的设置里就是这样写的；输入框已经有光标时再按会关掉，所以先移到状态栏 | 12-30 [通过](../frontend_mac/frontend_mac_log/2026-12-30.md#fm12-final-live)，Intel |
 | M6 | Antigravity `window`，单独的窗口 | VS Code | 只用 M5 的链接 | **没有真机试过** | 同 M4 | 未做 |
 | M7 | Claude `desktop`，桌面软件 | Claude | 代码页用 `claude://resume?session=<编号>`；普通对话用 `claude://claude.ai/chat/<编号>`，由它自己用 `read_conversation` 查网址登记。先用 `claude://claude.ai/new?surface=chat` 离开再切回来 | 两种都通过。对话改名后标题对不上，要重新建联 | 两种链接要分别试；标题是不是「对话名 — Claude」；代码页查编号要读 `~/.claude/sessions/*.json`，看在不在 | 未做 |
 | M8 | Codex `desktop`，桌面软件 | ChatGPT | `codex://threads/<编号>`，先用 `codex://threads/new` 离开 | 通过。标题一直是「ChatGPT」，看不出是哪个对话 | Mac 上软件叫 `ChatGPT.app` 还是 `Codex.app`，标题是什么 | 未做 |
 | M9 | Antigravity `desktop`，桌面软件 | Antigravity | 没有能切回旧对话的链接，标题不对就按 `Ctrl+K` 搜名字，核对标题后按 `Ctrl+L`；收在托盘里先用 `antigravity://open` 叫出来 | 通过。对话重名时分不出来 | 快捷键是不是 `Cmd+K`、`Cmd+L`；搜索框会不会去掉换行 | 未做 |
 
 **代码要做什么**
+
+> 下面是 12-26 写的交接说明。VS Code 的 M2、M3、M5 已经做完，代码在 `macos/`，以[前端-Mac 计划](../frontend_mac/frontend_mac_plan.md)为准。
 
 1. **新建 `macos.py`**，照 `system.py` 里 `Desktop` 的约定，把 19 个方法各实现一遍，再到 `system.SYSTEMS` 登记一行 `darwin`。`win32.py` 可以对照着看。
 
@@ -350,6 +352,4 @@
 
 ### B29 · 投递流程、软件适配、系统层分开，先修侧栏记错窗口
 
-- **起因**：Mac 合并后查出，Claude 拖回主窗口、又开着文件弹窗时，侧栏会把登记改成那个弹窗。同时投递流程、软件操作和系统操作混在一起，Mac 还另有一套流程，改一处要改两遍。
-- **定下的事**：用户 12-30 定，分成流程、软件适配、系统三层，分四步做，见[确认帖](../collab/threads/2026-12-30.md#adapters-go)。软件适配按操作方式写代码，哪家用哪种写在 JSON 里。
-- **验收**：正常双窗、重启换号、拖回再拖出、另有文件弹窗、只列出独立窗口，都能选对或明确停下，和窗口顺序、谁先收到通知无关；没送到的不改登记；Windows 真机跑一轮，第三方复验；Mac 接入后不再有第二套流程。
+已完成，[详情原文](backend_log/2026-12-30.md#b29-details)已归档。

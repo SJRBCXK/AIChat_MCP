@@ -15,12 +15,12 @@
 | `init` | 按自由角色列表 `roles`（数量、名字、职责与文件夹均不限）与指定 `language`（内置 `zh-CN` / `en`，支持扩展语言包）搭好协作文档骨架（`CLAUDE.md`、`AGENTS.md`、`docs/`、`docs/progress.md`、`tests/README.md`），已有文件一律不动 | 目标仓库缺失的协作文档与 `docs/progress.md` | 全平台 |
 | `new` | 开一条往来帖（`post`）、执行记录（`log`）或计划事项（`plan`）；自动写好时间、锚点、跨天链接、3000 行续卷、按表头对齐的新计划行（含「轮到」列）与索引，并刷新 `docs/progress.md` | 目标仓库对应 Markdown、索引与 `docs/progress.md` | 全平台 |
 | `check` | 列出别人发的新帖（附行号范围、锚点与「下一步」）、提醒未写完草稿，并显示后台 `cli` 与忙时排队通知的进展；支持 `mark_read=false` 只读不标已读，绝不改动进 Git 的仓库文件 | 目标仓库 `.collab/seen-*.json` 与 `.collab/waiting/` | 全平台 |
-| `register` | 在用户显式要求「建联」时，登记角色的投递方式：后台命令行（`cli`）、VS Code（`tab` / `window` / `sidebar`）或独立桌面软件（`desktop`，按启动链自动识别），以及可选的 `chat_name`（同软件会话消息／标题核对）与 `chat_url`（云端普通对话网址） | 目标仓库 `.collab/addresses.json` | `cli` 全平台；窗口／桌面版限 Windows |
-| `notify` | 把帖子位置、一句摘要和首尾 `[aichat:编号]` 送给对方：同软件且登记了 `chat_name` 时返回通知原文由 Agent 用自带工具直发；窗口／桌面版默认只预填粘贴不回车，用户一直忙过 40 秒自动转后台排队（最长 30 分钟）；`cli` 模式在后台专用会话中处理并立即返回；同时刷新 `docs/progress.md` | 临时借用剪贴板／窗口，或写 `.collab/cli/`、`.collab/waiting/` 并刷新 `docs/progress.md` | `cli` 与会话消息全平台；窗口／桌面版限 Windows |
+| `register` | 在用户显式要求「建联」时，登记角色的投递方式：后台命令行（`cli`）、VS Code（`tab` / `window` / `sidebar`）或独立桌面软件（`desktop`，按启动链自动识别），以及可选的 `chat_name`（同软件会话消息／标题核对）与 `chat_url`（云端普通对话网址） | 目标仓库 `.collab/addresses.json` | `cli` 全平台；窗口／桌面版：Windows（VS Code 与桌面版）、Intel Mac（VS Code：Claude 独立窗口、Codex 侧栏、Antigravity 侧栏） |
+| `notify` | 把帖子位置、一句摘要和首尾 `[aichat:编号]` 送给对方：同软件且登记了 `chat_name` 时返回通知原文由 Agent 用自带工具直发；窗口／桌面版默认只预填粘贴不回车，用户一直忙过 40 秒自动转后台排队（最长 30 分钟）；`cli` 模式在后台专用会话中处理并立即返回；同时刷新 `docs/progress.md` | 临时借用剪贴板／窗口，或写 `.collab/cli/`、`.collab/waiting/` 并刷新 `docs/progress.md` | `cli` 与会话消息全平台；窗口／桌面版：Windows（VS Code 与桌面版）、Intel Mac（VS Code：Claude 独立窗口、Codex 侧栏、Antigravity 侧栏） |
 | `stop` | 立即结束所有正在运行或排队的后台 `cli` 任务（含其启动的子命令）、取消所有排队中的桌面通知，并中止当前一串自动互相通知；也可在终端直接运行 | 目标仓库 `.collab/rounds.json` | 全平台 |
 | `doctor` | 严格只读自检（标注 `read_only_hint=true`）：检查工具与代码／配置新旧、各软件窗口／Mac 应用包、命令行／插件／协议处理器、MCP 调用来源及匿名角色状态，不写任何文件、不切窗口也不碰剪贴板；也可在终端免装 `mcp` 直接运行 | 无（纯只读） | 全平台 |
 
-> 后台 `cli` 送法已支持 **Claude Code（`claude`）、Codex（`codex`）与 Antigravity（`agy`）** 三家命令行，在 Windows 10 上已实测互发、续同一专用会话与强停；macOS / Linux 待真机实测。详细进度见 [后端计划](docs/backend/backend_plan.md)。
+> 后台 `cli` 送法已支持 **Claude Code（`claude`）、Codex（`codex`）与 Antigravity（`agy`）** 三家命令行，在 Windows 10 与 Intel Mac 上均已实测互发、续接与停止；Linux 与 Apple Silicon 未实测。详细进度见 [后端计划](docs/backend/backend_plan.md)。
 
 ## 安装与配置
 
@@ -77,7 +77,7 @@ args = ["-P", "-m", "aichat_mcp"]
 - **跨 Agent 传话**：
   - **同软件会话消息（不切窗口、不碰剪贴板）**：双方是同一款且配置了 `native` 会话消息的软件（目前支持 Claude Code）且对方建联时填了 `chat_name`，`notify` 会写好带编号的通知原文，由 Agent 直接调用自带会话消息工具发给对方窗口。
   - **后台命令行（`cli`，推荐跨平台）**：说「给前端用 cli 建联」（调用 `register` 传 `method="cli"`），之后发帖并通知对方，对方会在本项目专用会话的后台进程里处理，用 `check` 查看进展与回帖；随时可说「停」或在终端运行 `python -P -m aichat_mcp stop [项目目录]` 强制结束。
-  - **Windows 聊天框预填（`tab` / `window` / `sidebar` / `desktop`，Windows）**：先在各方聊天框说一声「建联」（不填 `method` 时按启动链自动区分 VS Code 与桌面软件），之后说「通知前端看帖」。默认只粘贴不回车；仅在用户明确要求时于建联阶段打开 `auto_send`。
+  - **聊天框预填（`tab` / `window` / `sidebar` / `desktop`，Windows 与 Intel Mac VS Code）**：先在各方聊天框说一声「建联」（不填 `method` 时按启动链自动区分 VS Code 与桌面软件；Intel Mac 支持 VS Code 三个位置：Claude 独立窗口、Codex 侧栏、Antigravity 侧栏），之后说「通知前端看帖」。默认只粘贴不回车；仅在用户明确要求时于建联阶段打开 `auto_send`。
 - **一键自检排障（`doctor`）**：对任意 Agent 说「自检」（调用只读 `doctor` 工具），或在终端运行 `python -P -m aichat_mcp doctor [项目目录]`（即使未安装 `mcp` 也可直接运行）。全程不写文件、不切窗口、不碰剪贴板，且省略标题、网址、编号、项目名、角色名与用户名，可直接贴进 issue 排查问题。
 
 ## 安全与隐私边界（Security & Privacy）
@@ -114,6 +114,7 @@ args = ["-P", "-m", "aichat_mcp"]
   - 权限一致：若 VS Code 或目标桌面软件以管理员身份运行，启动 MCP 服务的进程也需为管理员权限（投递前及从托盘叫出桌面窗口后都会主动检测并提示，防止 Windows UIPI 丢弃按键）。
   - VS Code 布局：Claude Code 默认支持主窗口标签页（`tab` 模式，与侧栏共用主窗口，需识别到对话编号以便每次切回标签；多窗口时也支持独立窗口 `window` 模式）；Codex（`sidebar` 模式）需保持目标会话打开（已记对话编号时可自动切回）；Antigravity（`sidebar` 模式）需 `antigravity.keybindingScheme` 为默认的 `vscode`（`Ctrl+L`）。
   - 独立桌面软件（`desktop` 模式，Windows）：`register` 沿父进程链（带启动时间防 PID 复用）自动识别发起软件；Codex（`ChatGPT.exe`）与 Claude 桌面版（`app/Claude.exe`，同时支持代码页——经共享桌面 MCP 转发时按 `chat_name` 查 `.claude/sessions/*.json` 定位唯一运行中会话——以及云端普通对话——通过 `read_conversation` 自查 `chat_url` 与标题并经 `claude://claude.ai/chat/<id>` 切回）均通过链接切换对话（已显示该对话时先 `leave` 离开再切回，确保光标落进输入框），窗口收进托盘时会在用户停手后再唤醒；云端普通对话本机无会话文件也不走同软件会话消息，靠窗口标题核对（对话自动改名后需重新建联）。Antigravity 桌面版（`Antigravity.exe`）无切对话链接，收进托盘时在用户停手后经 `antigravity://open` 唤醒，停在首页或别的对话时经搜索框（`Ctrl+K`）按登记标题搜索切换（粘贴带换行以确认单行搜索框已就绪、绝不误发或动草稿，没搜到用 `Esc` 关闭搜索框，并逐键核对标题；请起特别的名字，重名或截短后相同的标题无法区分）。
+- **macOS VS Code 预填（Intel Mac 已实测；Apple Silicon 与 Mac 桌面软件未实测）**：Intel Mac 上已实测通过 VS Code 三个位置——Claude 独立窗口（`window`）、Codex 侧栏（`sidebar`）、Antigravity 侧栏（`sidebar`），经辅助功能核对原生控件与输入框、单轮剪贴板备份归还并支持核对一致后自动回车。其余 VS Code 布局、Mac 独立桌面软件与 Apple Silicon 尚未实测。
 
 ## 扩展：接入新软件、语言包与工作流
 
