@@ -10,7 +10,6 @@ class KeyboardInput:
     """一次键盘投递。窗口可能在打开链接后改变，正文按键只发给实际落点。"""
 
     checks, interval = 5, 0.5
-    linger_on_error = False
     cleanup_warning = ""
 
     def __init__(

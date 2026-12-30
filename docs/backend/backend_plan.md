@@ -5,7 +5,7 @@
 
 **当前状态（2026-12-30）**：六个协作工具都做完了，已装进 Claude、Codex 和 Antigravity，三家在真实桌面互相通知成功。本项目自己也改用 `aichat` 协作。
 
-**下一项**：[B29](#b29) 三层架构，四步都已接入，两处 Windows 风险已修，第三方复验和 Windows 真机都通过，等用户提交后由 Mac 删旧入口。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
+**下一项**：[B29](#b29) 三层架构，四步都已接入，两处 Windows 风险已修，旧代码也已清掉，第三方复验和 Windows 真机都通过，等用户提交后 Mac 只测不改。[B26](#b26) 已在 Mac 上用过，`mac` 分支也合并过一次，Windows 上的前端还要查漏。12-28 [重新分工](../collab/threads/2026-12-28.md#split-work-final)，[B07](#b07) 转给前端，在 [F02](../frontend/frontend_plan.md#f02) 继续。[B05](#b05) 等有合适的 Mac 再测。
 
 ## 1. 主表
 
@@ -41,7 +41,7 @@
 | B26 | 12-29 12:15 | 几台电脑一起开发：角色记下在哪台电脑，各写各的文件 | 后端 | 前端 | 👀 待验收 | — | — | 后端代码和测试已写好，第三方查漏已[处理](../collab/threads/2026-12-29.md#role-machine-draft2)，等前端查漏；`CLAUDE.md` 和 `.gitattributes` 已[定稿](../collab/threads/2026-12-29.md#role-machine-confirmed)；Mac 的三个角色已加，`mac` 分支已合并 | [详情](#b26) |
 | B27 | 12-30 00:40 | 等候规则和触发条件分成两层，Windows、Mac 共用一份规则 | 后端 | — | ✅ 完成 | — | 2026-12-30 | Windows 上三家插件和三家桌面软件、Mac 上三个 VS Code 位置都已互通，第三方复验通过 | [详情原文](backend_log/2026-12-30.md#b27-details) |
 | B28 | 12-30 16:06 | Antigravity 桌面版按名字搜到登记的对话 | 后端 | — | ✅ 完成 | — | 2026-12-30 | 真机上停在首页、停在别的对话、收在托盘里都能切到登记的对话，第三方验收通过 | [详情原文](backend_log/2026-12-30.md#b28-details) |
-| B29 | 12-30 18:34 | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 后端 | 用户 | 👀 待验收 | — | — | 第 1 步窗口记错[已修](../collab/threads/2026-12-30.md#adapters-step1)；第 2 步送到才更新登记，[核对通过](../collab/threads/2026-12-30.md#adapters-step2-checked)；第 3 步软件操作已拆到 `adapter.py`，第三方[复验通过](../collab/threads/2026-12-30.md#adapters-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live)；第 4 步 Mac 已接入并实发通过，[在 Windows 上核对过](../collab/threads/2026-12-30.md#mac-step4-checked)；两处 Windows 风险已修，流程已收成一份，第三方[复验通过](../collab/threads/2026-12-30.md#one-flow-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live2)；等用户提交，Mac 拉取后[删旧入口](../collab/threads/2026-12-30.md#one-flow-to-mac) | [详情](#b29) · [方案](../collab/threads/2026-12-30.md#adapters-go) |
+| B29 | 12-30 18:34 | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 后端 | 用户 | 👀 待验收 | — | — | 第 1 步窗口记错[已修](../collab/threads/2026-12-30.md#adapters-step1)；第 2 步送到才更新登记，[核对通过](../collab/threads/2026-12-30.md#adapters-step2-checked)；第 3 步软件操作已拆到 `adapter.py`，第三方[复验通过](../collab/threads/2026-12-30.md#adapters-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live)；第 4 步 Mac 已接入并实发通过，[在 Windows 上核对过](../collab/threads/2026-12-30.md#mac-step4-checked)；两处 Windows 风险已修，流程已收成一份，第三方[复验通过](../collab/threads/2026-12-30.md#one-flow-pass)，Windows 真机[通过](backend_log/2026-12-30.md#b29-live2)；Mac 已删旧入口，Windows 也[清掉过渡代码、修了两处剪贴板边界](../collab/threads/2026-12-30.md#one-flow-cleanup)，第三方[复验通过](../collab/threads/2026-12-30.md#one-flow-cleanup-pass)，Windows 最后一轮真机[通过](backend_log/2026-12-30.md#b29-final-live)；等用户提交，Mac [只测不改](../collab/threads/2026-12-30.md#final-to-mac)，通过就结项 | [详情](#b29) · [方案](../collab/threads/2026-12-30.md#adapters-go) |
 
 ## 2. 怎么做一件事
 

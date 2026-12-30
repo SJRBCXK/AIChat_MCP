@@ -5,68 +5,13 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 from aichat_mcp import addresses, hosts, i18n, system
 from aichat_mcp.addresses import Address
-from aichat_mcp.system import ClipboardLoan, Desktop, Interrupted, LostFocus, UserInput, Window
+from aichat_mcp.system import ClipboardLoan, Desktop, Interrupted, LostFocus, UserInput, WaitFor, Window
 
 LEAVE = 3  # 标题看不出走没走时，等几个 0.5 秒
 SETTLE, TRIES = 2.5, 10  # 打开链接后先等多久（秒），再查几次有没有切到，每次隔 0.5 秒
-
-
-# Mac 端迁移期间保留原导入名，避免平台实现反向依赖新流程。
-GuardedInput = system.GuardedInput
-GuardedDesktop = system.GuardedDesktop
-WaitFor = system.WaitFor
-
-
-@runtime_checkable
-class _VerifiedPaste(Protocol):
-    """可直接核对控件的桌面独立处理剪贴板。返回读回、归还和实际回车结果，粘贴后不能再重试。"""
-
-    def paste_verified(
-        self, address: Address, window: Window, user: UserInput, text: str, *, project: str,
-    ) -> tuple[bool, bool, bool]: ...
-
-
-def legacy_paste(desktop: Desktop) -> _VerifiedPaste | None:
-    """过渡期只给尚未接入原生核验的旧桌面使用，不能在新流程失败后回退。"""
-    if isinstance(desktop, GuardedDesktop):
-        return None
-    return desktop if isinstance(desktop, _VerifiedPaste) else None
-
-
-class _NativeInput:
-    """把现有原生控件接口接到公共流程，原生读框仍要看到它创建的那份借用。"""
-
-    checks, interval = 10, 0.25
-    linger_on_error = True
-
-    def __init__(self, desktop: Desktop, user: UserInput, controls: GuardedInput) -> None:
-        self.desktop, self.user, self.controls = desktop, user, controls
-
-    def prepare(self, wait_for: WaitFor) -> Window:
-        return self.controls.prepare()
-
-    def read_input(self, window: Window) -> str:
-        return system.read_input(self.desktop, self.user, self.controls, window)
-
-    def put(self, text: str) -> None:
-        self.controls.put(text)
-
-    def press(self, *keys: str, before: Callable[[], None]) -> None:
-        self.controls.press(*keys, before=before)
-
-    def give_back(self) -> bool:
-        return self.controls.give_back()
-
-    @property
-    def cleanup_warning(self) -> str:
-        return self.controls.cleanup_warning
-
-    def on_unconfirmed(self) -> None:
-        raise self.controls.unconfirmed()
 
 
 def begin_input(
@@ -74,13 +19,10 @@ def begin_input(
     *, borrow: Callable[[Desktop], system.ReturnableClipboard],
 ) -> system.InputSession:
     """每轮只选一次输入方式，等用户停手后才借剪贴板。"""
-    if isinstance(desktop, GuardedDesktop):
+    if isinstance(desktop, system.GuardedDesktop):
         if not window:
             raise ValueError(i18n.tr("mac.unsupported"))
-        controls = desktop.guarded_input(repo, address, window, user, text)
-        if isinstance(controls, system.InputSession):
-            return controls
-        return _NativeInput(desktop, user, controls)
+        return desktop.guarded_input(repo, address, window, user, text)
 
     from aichat_mcp.windows.input import KeyboardInput
 
@@ -251,7 +193,7 @@ def target_window(repo: Path, desktop: Desktop, address: Address, hwnd: int) -> 
     snapshot = addresses.load_addresses(repo)
     owner = addresses.holder(repo, address, hwnd, snapshot)
     # 侧栏之间可以共享，holder 此时返回 None。独立弹窗则要拦住最后一次列窗期间新增的侧栏占用。
-    if owner and (owner.own_window or isinstance(desktop, GuardedDesktop)):
+    if owner and (owner.own_window or isinstance(desktop, system.GuardedDesktop)):
         return None
     current = snapshot.get(address.id)
     if current is None or not address.same_recipient(current):

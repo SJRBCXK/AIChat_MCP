@@ -220,27 +220,10 @@ class InputReader(Protocol):
 
 
 @runtime_checkable
-class GuardedInput(ClipboardLoan, Protocol):
-    """原生控件和剪贴板共用一次借用。发键前在平台的最后核验点回调公共流程。"""
-
-    @property
-    def cleanup_warning(self) -> str: ...
-
-    def prepare(self) -> Window: ...
-    def press(self, *keys: str, before: Callable[[], None]) -> None: ...
-    def give_back(self) -> bool: ...
-    def unconfirmed(self) -> UnconfirmedPaste: ...
-
-
-@runtime_checkable
 class GuardedDesktop(InputReader, Protocol):
-    """显式选择受保护的输入操作。只实现读框能力的桌面仍走原来的流程。"""
+    """能直接核对控件的桌面，自己提供这一轮的输入操作。只实现读框的，仍用键盘操作。"""
 
-    def guarded_input(
-        self, repo: Path, address: Address, window: Window, user: UserInput, text: str,
-    ) -> InputSession | GuardedInput:
-        """新实现直接返回 InputSession。迁移期原来的 GuardedInput 由适配层转换。"""
-        ...
+    def guarded_input(self, repo: Path, address: Address, window: Window, user: UserInput, text: str) -> InputSession: ...
 
 
 WaitFor = Callable[[Window, str, Callable[[str], bool]], str]
@@ -252,13 +235,11 @@ class ReturnableClipboard(ClipboardLoan, Protocol):
     def give_back(self) -> bool: ...
 
 
-@runtime_checkable
 class InputSession(Protocol):
     """一轮投递使用的输入操作。准备和按键由平台执行，重试、核验、归还和记账顺序由流程决定。"""
 
     checks: int
     interval: float
-    linger_on_error: bool
 
     @property
     def cleanup_warning(self) -> str: ...

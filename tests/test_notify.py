@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from aichat_mcp import adapter, chatbox, delivery, rounds, system
+from aichat_mcp import chatbox, delivery, rounds, system
 from aichat_mcp.addresses import _save, load_addresses, register
 from aichat_mcp.records import new_post
 from aichat_mcp.system import Emptied, Interrupted, Seen, Window
@@ -426,16 +426,14 @@ def test_a_suggestion_in_the_empty_box_is_not_accepted(repo: Path, desktop: Fake
         assert desktop.suggestion not in "".join([*desktop.sent, desktop.box]), step
 
 
-@pytest.mark.parametrize("direct", [False, True])
-def test_guarded_input_shares_delivery_and_keeps_native_checks(repo: Path, post: str, direct: bool) -> None:
-    """同时有两种入口时只走新流程。原生读框要收到同一次借用，清理警告在归还后才有。"""
-    assert adapter.GuardedDesktop is system.GuardedDesktop and adapter.GuardedInput is system.GuardedInput
+def test_guarded_input_shares_delivery_and_keeps_native_checks(repo: Path, post: str) -> None:
+    """自己提供输入操作的桌面也走同一份流程。原生读框要收到同一次借用，清理警告在归还后才有。"""
     events: list[str] = []
 
     class Native(chatbox._BorrowedClipboard):
-        cleanup_warning = ""
+        checks, interval, cleanup_warning = 10, 0.25, ""
 
-        def prepare(self) -> Window:
+        def prepare(self, wait_for: system.WaitFor) -> Window:
             desktop.activate(11)
             return Window(11, desktop.open[11])
 
@@ -449,34 +447,21 @@ def test_guarded_input_shares_delivery_and_keeps_native_checks(repo: Path, post:
             self.cleanup_warning = "控件清理提示"
             return super().give_back()
 
-        def unconfirmed(self) -> system.UnconfirmedPaste:
-            return system.UnconfirmedPaste("原生会话无法确认")
-
-    class Current(Native):
-        checks, interval, linger_on_error = 10, 0.25, True
-
-        def prepare(self, wait_for: system.WaitFor | None = None) -> Window:
-            assert wait_for is not None  # 新约定直接进入流程，不套旧接口转换
-            return super().prepare()
-
         def read_input(self, window: Window) -> str:
             return desktop.read_input(desktop, self, window)
 
         def on_unconfirmed(self) -> None:
-            raise self.unconfirmed()
+            raise system.UnconfirmedPaste("原生会话无法确认")
 
-    class Both(FakeDesktop):
+    class Guarded(FakeDesktop):
         loan: Native
 
         def guarded_input(self, *args: object) -> Native:
             if not events:
                 events.append("退让")
                 raise Interrupted
-            self.loan = Current(self) if direct else Native(self)
+            self.loan = Native(self)
             return self.loan
-
-        def paste_verified(self, *args: object, **kwargs: object) -> None:
-            pytest.fail("不能重复走旧入口")
 
         def read_input(self, user: system.UserInput, clipboard: system.ClipboardLoan, window: Window) -> str:
             assert clipboard is self.loan and window.hwnd == self.front
@@ -489,7 +474,7 @@ def test_guarded_input_shares_delivery_and_keeps_native_checks(repo: Path, post:
 
     for interrupt in (False, True):
         events.clear()
-        desktop = Both(repo.name)
+        desktop = Guarded(repo.name)
         address = register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
         send = partial(chatbox.send, repo, address, post, MARK, record=lambda auto: events.append(str(auto)), desktop=desktop)
         if interrupt:
@@ -543,6 +528,44 @@ def test_failed_paste_is_recorded_only_if_the_notice_may_have_landed(repo: Path,
             assert isinstance(exc.value, system.UnconfirmedPaste)
             assert "不确定" in str(exc.value) and "不要重复通知" in str(exc.value)
             assert ("没能放回去" in str(exc.value)) == desktop.stuck
+
+
+def test_reading_back_never_leaks_or_loses_the_users_clipboard(repo: Path, post: str) -> None:
+    """读回时按键报错，也要等慢的聊天框读完剪贴板再还；读的前后别的程序写了新的，留着新的。"""
+
+    class Late(FakeDesktop):
+        def keys(self, *names: str) -> None:
+            if self.pending and names == ("primary", "a"):
+                raise system.KeysRefused("系统没有接受按键")
+            super().keys(*names)
+
+    class Copied(FakeDesktop):
+        def read_clipboard(self) -> tuple[str | None, bool]:
+            if image == "读之前换了文字" and self.box and self.clipboard == MARK:
+                self.clipboard, self.version = "别的程序写的", self.version + 1
+                return super().read_clipboard()
+            found = super().read_clipboard()
+            if self.box and found[0] == MARK and not self.other_content:
+                self.version += 1
+                self.other_content = bool(image)  # 不是图片，就是远程软件把同样的文字写了回来
+            return found
+
+    calls: list[bool] = []
+    for image in (None, True, False, "读之前换了文字"):
+        desktop = Late(repo.name) if image is None else Copied(repo.name)
+        desktop.late = 2 if image is None else 0
+        address = register(repo, "后端", "claude", method="window", window="写工具", auto_send=True, desktop=desktop)
+        send = partial(chatbox.send, repo, address, post, MARK, record=lambda auto: calls.append(auto), desktop=desktop)
+        if image is None:
+            with pytest.raises(ValueError, match="读不到这条通知.*没有回车"):
+                send()
+            desktop.pause(10)
+            assert desktop.box == MARK and calls == [False]
+        elif isinstance(image, str):
+            assert "没有回车" in send() and desktop.box == MARK and desktop.clipboard == "别的程序写的"
+        else:
+            assert "已发送" in send() and desktop.sent == [MARK] and desktop.other_content == image
+        assert image or desktop.clipboard == "用户复制的", image
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="只在 Windows 模拟 SendInput 的返回值")

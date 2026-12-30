@@ -10,7 +10,7 @@
 
 | 编号 | 事项 | 要你做什么 |
 | --- | --- | --- |
-| [B29](backend/backend_plan.md#b29) | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 第 1 步窗口记错已修；第 2 步送到才更新登记，核对通过；第 3 步软件操作已拆到 `adapter.py`，第三方复验通过，Windows 真机通过；第 4 步 Mac 已接入并实发通过，在 Windows 上核对过；两处 Windows 风险已修，流程已收成一份，第三方复验通过，Windows 真机通过；等用户提交，Mac 拉取后删旧入口 |
+| [B29](backend/backend_plan.md#b29) | 投递流程、软件适配、系统层分开，先修侧栏记错窗口 | 第 1 步窗口记错已修；第 2 步送到才更新登记，核对通过；第 3 步软件操作已拆到 `adapter.py`，第三方复验通过，Windows 真机通过；第 4 步 Mac 已接入并实发通过，在 Windows 上核对过；两处 Windows 风险已修，流程已收成一份，第三方复验通过，Windows 真机通过；Mac 已删旧入口，Windows 也清掉过渡代码、修了两处剪贴板边界，第三方复验通过，Windows 最后一轮真机通过；等用户提交，Mac 只测不改，通过就结项 |
 
 ## 各方在办
 
@@ -48,7 +48,7 @@
 
 | 主题 | 最后一帖 | 日期 |
 | --- | --- | --- |
-| 多窗口定位回归与宿主、软件适配重构 | [前端-Mac · 交付](collab/threads/2026-12-30-mac.md#one-flow-mac-ready-mac) | 2026-12-30 |
+| 多窗口定位回归与宿主、软件适配重构 | [后端 · 交付](collab/threads/2026-12-30.md#final-to-mac) | 2026-12-30 |
 | 合入 win-idle 后 Mac 三端实发复测 | [前端-Mac · 交付](collab/threads/2026-12-30-mac.md#mac-first-fixes-ready-mac) | 2026-12-30 |
 | FM10 重启后验证 Codex 与 Antigravity 双向通知 | [前端-Mac · 复验待修](collab/threads/2026-12-29-mac.md#reload-result-mac) | 2026-12-29 |
 | 请第三方-Mac 独立核查全项目代码及 Mac VS Code 交付范围 | [第三方-Mac · 通知](collab/threads/2026-12-29-mac.md#mac-review-notify-blocked-mac) | 2026-12-29 |

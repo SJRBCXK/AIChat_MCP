@@ -97,24 +97,6 @@ def _deliver(repo: Path, desktop: Desktop, original: Address, text: str, wait: f
             window = None if put_away(desktop, address) else addresses.locate(repo, address, desktop)
             if window:
                 desktop.check_privilege(window.hwnd)
-            if (legacy := adapter.legacy_paste(desktop)) is not None:
-                if not window:
-                    raise ValueError(i18n.tr("mac.unsupported"))
-                try:
-                    seen, restored, entered = legacy.paste_verified(address, window, user, text, project=repo.name)
-                except Interrupted:  # 仅允许在按下粘贴键之前让开重试
-                    continue
-                if entered:
-                    result = i18n.tr("paste.sent", name=address.name)
-                elif seen:
-                    result = i18n.tr("paste.result", pasted=i18n.tr("paste.pasted", name=address.name), advice=i18n.tr("paste.advice"))
-                else:
-                    result = i18n.tr("paste.not_found", name=address.name)
-                if not restored:
-                    result = i18n.tr("paste.not_given_back", result=result)
-                if not seen and not entered:
-                    raise _NotSeen(result)
-                return _Delivery(entered, result)  # 旧接口不提供最终窗口，不能据此刷新登记
             try:
                 box = adapter.begin_input(repo, desktop, user, address, window, text, borrow=_BorrowedClipboard)
             except Interrupted:  # 尚未借用就被打断，沿用本轮截止时间
@@ -178,7 +160,7 @@ def _wait_for(
     """粘贴 ``text`` 以后多读几轮，返回读到的；一直没到就再等一会儿，返回空的。
 
     聊天框可能很晚才来读剪贴板，所以等的时候剪贴板里一直是 ``text``，免得它贴进去的是用户的内容。
-    用户动了、焦点丢了也一样：马上不再按键，等一会儿才让调用方去还剪贴板。
+    用户动了、焦点丢了、读回出错也一样：马上不再按键，等一会儿才让调用方去还剪贴板。
     """
     try:
         for _ in range(box.checks):
@@ -188,12 +170,8 @@ def _wait_for(
                 return found
             if found:  # 核对时复制到了别的，放回去，它晚点来读也不会贴错；是用户复制的就不抢回来
                 box.put(text)
-    except (Interrupted, LostFocus):
+    except (Interrupted, ValueError, OSError):
         desktop.pause(system.LINGER)
-        raise
-    except (ValueError, OSError):
-        if box.linger_on_error:
-            desktop.pause(system.LINGER)
         raise
     desktop.pause(system.LINGER)
     return ""
@@ -304,10 +282,14 @@ class _BorrowedClipboard:
         return not self._borrowed or self.changed and not self._came_back()
 
     def take(self, user: UserInput) -> str:
-        """读取本程序触发复制后写入的文本。若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。"""
+        """读取本程序触发复制后写入的文本。若期间发生真人操作或写入了非文字格式，则保留现状不覆盖。
+
+        读的前后版本一样才算我们的。按下复制后、读之前，别的程序写了新文字，分不出是谁写的，会当成我们的；用户自己动手复制的认得出。
+        """
+        version = self._desktop.clipboard_version()
         text, is_other = self._desktop.read_clipboard()
-        if not user.interrupted and not is_other:
-            self._version = self._desktop.clipboard_version()
+        if not user.interrupted and not is_other and self._desktop.clipboard_version() == version:
+            self._version = version
             self._borrowed, self._last = True, text  # 用户原来的内容已经被换掉，要还
         return text or ""
 
